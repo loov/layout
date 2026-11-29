@@ -21,8 +21,8 @@ func TestSchematics(t *testing.T) {
 		score     int
 	}{
 		{"adc", 2, 58},
-		{"pre", 4, 43},
-		{"amp", 0, 10},
+		{"pre", 4, 42},
+		{"amp", 0, 8},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := filepath.Join("testdata", "schematic", tc.name+".gv")
@@ -43,6 +43,23 @@ func TestSchematics(t *testing.T) {
 			}
 			for i, edge := range graph.Edges {
 				path := l.Edges[i].Path
+				for a, b := range path.Segments() {
+					if a.X != b.X && a.Y != b.Y {
+						t.Errorf("%v runs diagonally from %v to %v", edge, a, b)
+					}
+				}
+				if len(path) >= 2 {
+					for _, end := range []struct {
+						node *layout.Node
+						at   layout.Vector
+					}{{edge.From, path[0]}, {edge.To, path[len(path)-1]}} {
+						box := l.Node(end.node)
+						tl, br := box.TopLeft(), box.BottomRight()
+						if end.at.X < tl.X-1 || end.at.X > br.X+1 || end.at.Y < tl.Y-1 || end.at.Y > br.Y+1 {
+							t.Errorf("%v ends at %v, off %s at %v-%v", edge, end.at, end.node.ID, tl, br)
+						}
+					}
+				}
 				if !edge.HeadMarker().Drawn() || len(path) == 0 {
 					continue
 				}

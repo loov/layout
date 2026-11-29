@@ -27,10 +27,10 @@ func Hierarchical(graph *Graph, opts Options) (*Layout, error) {
 		return nil, err
 	}
 	trimmed, loops := withoutNetLoops(graph)
-	l := turnNodes(trimmed, opts)
-	if l == nil {
-		l = layoutTurned(trimmed, opts, nil, false)
-	}
+	// the turns are picked on layouts without lifted runs, see liftRuns,
+	// which moves parts and could sway them
+	orient := turnNodes(trimmed, opts)
+	l := layoutTurned(trimmed, opts, orient, false, true)
 	if loops != nil {
 		l.restoreEdges(graph, loops)
 	}
@@ -39,8 +39,8 @@ func Hierarchical(graph *Graph, opts Options) (*Layout, error) {
 
 // layoutTurned lays out a validated graph with its nodes turned as orient
 // says, see Node.Turns; free leaves the ports of the nodes that may turn
-// free, as turning them moves them all
-func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, free bool) *Layout {
+// free, as turning them moves them all; lift lifts runs, see liftRuns
+func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, free, lift bool) *Layout {
 	work := newWorkGraph(graph)
 	work.ForText = opts.ForText
 	work.turn(orient, free)
@@ -55,6 +55,9 @@ func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, free
 		compact(l, grid, opts.Ranks.free(graph))
 		if !work.ForText {
 			straightenJogs(l)
+			if lift {
+				liftRuns(l)
+			}
 			slideFieldEnds(l, work.trackSpace())
 			clearMarkedEnds(l)
 		}

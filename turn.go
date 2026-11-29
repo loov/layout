@@ -26,9 +26,9 @@ const turnSweeps = 3
 // other orientations, and keeps one where Diagnose scores the layout
 // better, in sweeps while that helps; nodes that hang from a port keep
 // theirs, which follows how
-// schematics are drawn rather than the score. It returns the layout that
-// scores best, nil when no node may turn.
-func turnNodes(graph *Graph, opts Options) *Layout {
+// schematics are drawn rather than the score. It returns the orientations
+// of the layout that scores best, nil when no node may turn.
+func turnNodes(graph *Graph, opts Options) map[*Node]Orientation {
 	var turnable []*Node
 	for _, node := range graph.Nodes {
 		if len(node.Turns.Orientations()) > 1 {
@@ -43,14 +43,14 @@ func turnNodes(graph *Graph, opts Options) *Layout {
 	bestScore := math.MaxInt
 	var bestOrient map[*Node]Orientation
 	try := func(o map[*Node]Orientation) *Layout {
-		l := layoutTurned(graph, opts, o, false)
+		l := layoutTurned(graph, opts, o, false, false)
 		if score := Diagnose(l).Score(); score < bestScore {
 			best, bestScore, bestOrient = l, score, o
 		}
 		return l
 	}
 
-	l := layoutTurned(graph, opts, nil, true)
+	l := layoutTurned(graph, opts, nil, true, false)
 	var orient map[*Node]Orientation
 	var hanging map[*Node]bool
 	for range turnRounds {
@@ -125,7 +125,7 @@ func turnNodes(graph *Graph, opts Options) *Layout {
 			break
 		}
 	}
-	return best
+	return bestOrient
 }
 
 // turn turns the nodes as orient says: their records restack, see
