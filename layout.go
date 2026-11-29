@@ -52,6 +52,7 @@ func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, free
 			slideFieldEnds(l, work.trackSpace())
 		}
 	}
+	finishPorts(l, work)
 	l.Wires = wires(l)
 	l.Junctions = nil
 	for _, w := range l.Wires {
@@ -156,6 +157,7 @@ func hierarchical(graphdef *lgraph, opts Options) {
 		layoutPinned(graphdef)
 		return
 	}
+	graphdef.reserveStubs()
 	graphdef.resolveFields()
 
 	// edges are updated in place below, an edge listed twice only once
@@ -813,8 +815,8 @@ func (c *hierComponent) reserveEnds() {
 		}
 
 		for node, e := range ends {
-			if node.Shape == PointShape {
-				continue // edges meet at the dot
+			if node.Shape == PointShape || len(node.Ports) > 0 {
+				continue // edges meet at the dot; ports stay where they are
 			}
 			grow := Length(max(e[0], e[1])+1)*step + outlines(node) - node.Radius.X
 			if !c.pack && !c.graphdef.ForText {

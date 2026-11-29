@@ -22,7 +22,8 @@ type Edge struct {
 	// West the left and East the right. An end on a side facing away
 	// from the other end leaves the node there and runs around it. A
 	// field the node doesn't have, or a node that isn't a record, leaves
-	// the end free.
+	// the end free. A name of a port of the node, see Node.Ports, puts
+	// the end at the port, on its side whatever FromPort or ToPort say.
 	FromField, ToField string
 	// Net makes the edge one of the edges of a connection among several
 	// ports, a net of a schematic, which orthogonal splines draw as a

@@ -39,6 +39,9 @@ type NodeBox struct {
 	// Orientation is how the node is turned, see Node.Turns; its Size
 	// and the fields of a record are as turned.
 	Orientation Orientation
+	// Ports is where the ports of the node are, see Node.Ports, in their
+	// order.
+	Ports []PortBox
 }
 
 // Wire is a net, see Edge.Net, as drawn: the segments of the paths of

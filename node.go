@@ -46,6 +46,10 @@ type Node struct {
 	// record restacks its fields as turned, with the text upright, and
 	// MinSize turns too. Layout.Nodes tells the orientation chosen.
 	Turns Turns
+	// Ports are points at exact spots on the outline of the node, which
+	// edges end at by name, see Port and Edge.FromField. The node keeps
+	// its size, so that they stay where they are on it.
+	Ports []Port
 
 	// Pos pins the center of the node. When every node of the graph has
 	// a Pos, layout keeps them and only routes the edges that have no

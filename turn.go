@@ -127,8 +127,15 @@ func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hangi
 		if edge.From == edge.To || len(path) < 2 {
 			continue
 		}
-		ends[edge.From] = append(ends[edge.From], turnEnd{edge.FromPort, edge.FromField, path[len(path)-1]})
-		ends[edge.To] = append(ends[edge.To], turnEnd{edge.ToPort, edge.ToField, path[0]})
+		fromPort, toPort := edge.FromPort, edge.ToPort
+		if p, ok := edge.From.port(edge.FromField); ok {
+			fromPort = p.Side
+		}
+		if p, ok := edge.To.port(edge.ToField); ok {
+			toPort = p.Side
+		}
+		ends[edge.From] = append(ends[edge.From], turnEnd{fromPort, edge.FromField, path[len(path)-1]})
+		ends[edge.To] = append(ends[edge.To], turnEnd{toPort, edge.ToField, path[0]})
 	}
 
 	orient, hanging = map[*Node]Orientation{}, map[*Node]bool{}
@@ -178,10 +185,13 @@ type turnEnd struct {
 // that all its ends are at, or "" when it has other ports or ends
 // elsewhere, see pickTurns
 func hangingPort(graph *Graph, node *Node, ends []turnEnd) string {
-	if node.Shape != Record || len(ends) == 0 {
+	if len(node.Ports) == 0 && node.Shape != Record || len(ends) == 0 {
 		return ""
 	}
-	var ports []string
+	ports := make([]string, len(node.Ports))
+	for i, p := range node.Ports {
+		ports[i] = p.Name
+	}
 	var walk func(rec *draw.Record)
 	walk = func(rec *draw.Record) {
 		if rec.Port != "" {
@@ -191,7 +201,9 @@ func hangingPort(graph *Graph, node *Node, ends []turnEnd) string {
 			walk(f)
 		}
 	}
-	walk(draw.ParseRecord(node.DefaultLabel(), graph.RankDir.Sideways()))
+	if len(node.Ports) == 0 {
+		walk(draw.ParseRecord(node.DefaultLabel(), graph.RankDir.Sideways()))
+	}
 	if len(ports) != 2 {
 		return ""
 	}

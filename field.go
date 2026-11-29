@@ -11,6 +11,9 @@ import (
 // have free, see Edge.FromField, as well as those of loops
 func (graph *lgraph) resolveFields() {
 	has := func(node *lnode, field string) bool {
+		if _, ok := node.port(field); ok {
+			return true
+		}
 		if field == "" || node.Shape != Record {
 			return false
 		}
@@ -27,11 +30,15 @@ func (graph *lgraph) resolveFields() {
 	}
 }
 
-// fieldOffset returns where the middle of the field of a record node is
-// from the middle of the node, in the frame that hierarchical lays the
-// graph out in, ranks top to bottom; false when it has no such field
-func (graph *lgraph) fieldOffset(node *lnode, field string) (Vector, bool) {
-	// the record as it is drawn, in the frame of the drawing
+// drawnFieldOffset returns where the middle of the field of a record
+// node, or a port of a node, see Port, is from the middle of the node in
+// the frame of the drawing; false when it has no such field
+func (graph *lgraph) drawnFieldOffset(node *lnode, field string) (Vector, bool) {
+	if p, ok := node.port(field); ok {
+		d, _ := p.at(node.body, node.orient)
+		return d.Add(node.shift), true
+	}
+	// the record as it is drawn
 	size := node.Radius.Scale(2)
 	side := graph.RankDir.Sideways()
 	if side {
@@ -44,7 +51,18 @@ func (graph *lgraph) fieldOffset(node *lnode, field string) (Vector, bool) {
 		return Vector{}, false
 	}
 	x, y := f.Center()
-	d := Vector{Length(x) - size.X/2, Length(y) - size.Y/2}
+	return Vector{Length(x) - size.X/2, Length(y) - size.Y/2}, true
+}
+
+// fieldOffset returns where the middle of the field of a record node, or
+// a port of a node, is from the middle of the node, in the frame that
+// hierarchical lays the graph out in, ranks top to bottom; false when it
+// has no such field
+func (graph *lgraph) fieldOffset(node *lnode, field string) (Vector, bool) {
+	d, ok := graph.drawnFieldOffset(node, field)
+	if !ok {
+		return Vector{}, false
+	}
 
 	// into the frame, see the transform back in hierarchical
 	switch graph.RankDir {

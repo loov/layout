@@ -48,11 +48,18 @@ type lnode struct {
 	pad Vector
 	// orient is how the node is turned, see Node.Turns
 	orient Orientation
+	// body is the half size of a node with ports, without the room for
+	// their stubs, and shift where its middle is from the middle of the
+	// node with it, both in the drawing's frame, see reserveStubs
+	body, shift Vector
 }
 
 // reserveHalfHeight grows the node to a half height of at least h, as
 // padding
 func (node *lnode) reserveHalfHeight(h Length) {
+	if len(node.Ports) > 0 {
+		return // the ports stay where they are on the node
+	}
 	if grow := h - node.Radius.Y; grow > 0 {
 		node.Radius.Y += grow
 		node.pad.Y += grow
@@ -172,6 +179,13 @@ func newWorkGraph(def *Graph) *lgraph {
 		w := edges[e]
 		if w == nil {
 			w = &ledge{Edge: *e, def: e, From: node(e.From), To: node(e.To), Path: slices.Clone(e.Pos)}
+			// an end at a port goes on its side, see Port
+			if p, ok := e.From.port(e.FromField); ok {
+				w.FromPort = p.Side
+			}
+			if p, ok := e.To.port(e.ToField); ok {
+				w.ToPort = p.Side
+			}
 			if e.LabelPos != nil {
 				w.LabelPos = *e.LabelPos
 			}
