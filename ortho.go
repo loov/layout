@@ -34,7 +34,7 @@ func orthoEdges(graph *lgraph, rows rowSpans, pad Length, pack bool) {
 
 	}
 
-	insertJogs(graph, channels)
+	insertJogs(graph, append(channels, outerJogs(graph, rows)))
 
 	// whatever is still diagonal (ports, offsets) gets a jog at mid height
 	for _, edge := range graph.Edges {
@@ -67,6 +67,9 @@ type orthoScratch struct {
 	weight      []float64
 	// whether a jog goes above another, see orderJogs
 	over []bool
+	// the jogs that turn back past the first or the last rank, see
+	// outerJogs
+	outer []*jog
 }
 
 // jog is a horizontal segment of an edge in a channel between ranks
@@ -78,6 +81,10 @@ type jog struct {
 	y      Length
 	next   *jog // second step of a jog split in two, on a lower track
 	split  bool // this is the second step
+	// back is set for a jog of an edge along a rank that turns back in
+	// the channel, entering and leaving on the same side, see
+	// flatPortPath
+	back bool
 	// where the jog, and the merged jogs that take its track, enter
 	// from above and leave below
 	ins, outs []Length
@@ -556,6 +563,7 @@ func channelJogs(graph *lgraph, rows rowSpans) [][]*jog {
 				segments++
 			}
 		}
+		segments += len(edge.turns)
 	}
 
 	block := slices.Grow(graph.ortho.block[:0], segments)
@@ -595,7 +603,74 @@ func channelJogs(graph *lgraph, rows rowSpans) [][]*jog {
 		}
 	}
 
+	// the edges along a rank that turn back in the channel below or above
+	// it, see flatPortPath, enter it and leave it on the same side; past
+	// the first and the last rank, see outerJogs
+	graph.ortho.outer = graph.ortho.outer[:0]
+	for _, edge := range graph.Edges {
+		for i, turn := range edge.turns {
+			if turn == 0 {
+				continue
+			}
+			a, b := edge.Path[i], edge.Path[i+1]
+			k := rows.rankAt(edge.From.Center.Y)
+			if turn < 0 {
+				k--
+			}
+			xs = append(xs, a.X, b.X)
+			n := len(xs)
+			j := jog{edge: edge, index: i, x0: min(a.X, b.X), x1: max(a.X, b.X), xin: a.X, back: true}
+			if turn > 0 {
+				j.ins = xs[n-2 : n : n]
+			} else {
+				j.outs = xs[n-2 : n : n]
+			}
+			block = append(block, j)
+			if k < 0 || k+1 >= len(rows) {
+				graph.ortho.outer = append(graph.ortho.outer, &block[len(block)-1])
+				continue
+			}
+			channels[k] = append(channels[k], &block[len(block)-1])
+		}
+	}
+
 	return channels
+}
+
+// outerJogs places the jogs that turn back above the first rank or below
+// the last, which have no channel: on tracks of their own past the rank,
+// the narrower nearer to it, and returns them
+func outerJogs(graph *lgraph, rows rowSpans) []*jog {
+	jogs := graph.ortho.outer
+	slices.SortStableFunc(jogs, func(a, b *jog) int { return cmp.Compare(a.x1-a.x0, b.x1-b.x0) })
+	step := graph.trackSpace()
+	if graph.ForText {
+		step = graph.cell().Y
+	}
+	var above, below []*jog
+	for _, j := range jogs {
+		if len(j.outs) > 0 {
+			// leaving below: above the first rank
+			n := 1
+			for _, o := range above {
+				if o.x0 <= j.x1 && j.x0 <= o.x1 {
+					n++
+				}
+			}
+			j.y = rows[0][0] - Length(n)*step
+			above = append(above, j)
+			continue
+		}
+		n := 1
+		for _, o := range below {
+			if o.x0 <= j.x1 && j.x0 <= o.x1 {
+				n++
+			}
+		}
+		j.y = rows[len(rows)-1][1] + Length(n)*step
+		below = append(below, j)
+	}
+	return jogs
 }
 
 // throughRuns returns the x of the vertical runs of edges that pass
@@ -702,11 +777,11 @@ func shareJogs(graph *lgraph, jogs []*jog) (_ []*jog, shared map[*jog][]*jog) {
 // two would run down each other's stubs on any tracks
 func splitOpposite(jogs []*jog) []*jog {
 	for _, r := range jogs {
-		if !r.rightward() || r.next != nil {
+		if !r.rightward() || r.next != nil || r.back {
 			continue
 		}
 		for _, l := range jogs {
-			if l.leftward() && l.x0 == r.x0 && l.x1 == r.x1 {
+			if l.leftward() && !l.back && l.x0 == r.x0 && l.x1 == r.x1 {
 				mid := (r.x0 + r.x1) / 2
 				r.next = &jog{
 					edge: r.edge, index: r.index, x0: mid, x1: r.x1, xin: mid, split: true,

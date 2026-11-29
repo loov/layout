@@ -7,7 +7,10 @@ import (
 // netStars groups the edges of each net, see Edge.Net, that start at one
 // port and run one way down the ranks, as a star: they merge at their
 // start, see Graph.MergeEdges, and run along a trunk, see netTrunks.
-// Edges along a rank and labeled edges stay apart.
+// Edges along a rank go with those that leave the port the way they do,
+// down from the bottom and up from the top, as they turn back in the
+// channel there, see flatPortPath; others along a rank and labeled edges
+// stay apart.
 func (c *hierComponent) netStars() {
 	type star struct {
 		net   string
@@ -20,10 +23,24 @@ func (c *hierComponent) netStars() {
 	var keys []star
 	for _, edge := range c.graphdef.Edges {
 		from, to := c.hends(edge)
-		if edge.Net == "" || edge.loop() || edge.Label != "" || from.Rank == to.Rank {
+		if edge.Net == "" || edge.loop() || edge.Label != "" {
 			continue
 		}
-		k := star{edge.Net, edge.From, edge.FromField, edge.FromPort, from.Rank < to.Rank}
+		below := from.Rank < to.Rank
+		if from.Rank == to.Rank {
+			switch fieldSide(edge.FromPort) {
+			case South:
+				below = true
+			case North:
+				below = false
+			default:
+				continue
+			}
+			if fieldSide(edge.ToPort) == CompassAuto {
+				continue
+			}
+		}
+		k := star{edge.Net, edge.From, edge.FromField, edge.FromPort, below}
 		if edges[k] == nil {
 			keys = append(keys, k)
 		}
@@ -86,7 +103,7 @@ func (c *hierComponent) netTrunks() {
 	trunks := map[int]*ledge{}
 	for _, edge := range c.graphdef.Edges {
 		star := c.graphdef.stars[edge]
-		if star == 0 {
+		if star == 0 || edge.flat {
 			continue
 		}
 		if t := trunks[star]; t == nil || len(edge.Path) > len(t.Path) {
@@ -95,7 +112,7 @@ func (c *hierComponent) netTrunks() {
 	}
 	for _, edge := range c.graphdef.Edges {
 		trunk := trunks[c.graphdef.stars[edge]]
-		if trunk == nil || trunk == edge {
+		if trunk == nil || trunk == edge || edge.flat {
 			continue
 		}
 		// the points between the ends are a rank each, from the start

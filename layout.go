@@ -372,6 +372,7 @@ type hierComponent struct {
 	parallel  map[*ledge]int          // which of the parallel hierarchical edges an edge runs as, see build
 	added     map[[2]hier.ID]int      // how many hierarchical edges build added by (src, dst)
 	flatBelow map[*lnode]Length       // room below a node for the labels of edges along its rank
+	flatLead  map[[2]hier.ID]bool     // the way edges along a rank to feedback loops lead, see placeFeedback
 	align     hier.Align
 
 	// buffers that route fills again on every call, see route
@@ -558,6 +559,10 @@ func (c *hierComponent) build() {
 		}
 	}
 
+	if c.graphdef.Splines == SplinesOrtho {
+		c.placeFeedback()
+	}
+
 	for _, nodedef := range c.graphdef.MinRank {
 		c.graph.MinRank.Append(c.hnode(nodedef))
 	}
@@ -581,6 +586,7 @@ func (c *hierComponent) rank() {
 
 	// assign nodes to ranks
 	hier.RankWith(c.graph, !c.opts.NoRankBalance)
+	c.leadFeedback()
 
 	// labeled edges need a virtual node to hang the label on; doubling the
 	// ranks guarantees every edge has one in the middle
@@ -1664,6 +1670,12 @@ func (c *hierComponent) assignPaths(edgePaths map[*hier.Edge]Path, byRank [][]*l
 		}
 		if edge.ToField != "" {
 			path[len(path)-1] = c.graphdef.fieldEnd(edge.To, edge.ToField, edge.ToPort, path[len(path)-2])
+		}
+		edge.turns = nil
+		if c.graphdef.Splines == SplinesOrtho && edge.flat {
+			if p, turns := c.flatPortPath(edge, path[0], path[len(path)-1]); p != nil {
+				path, edge.turns = p, turns
+			}
 		}
 		if c.graphdef.Splines != SplinesOrtho && !edge.flat {
 			// around nodes once the ends are final, ports and fields

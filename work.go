@@ -73,6 +73,10 @@ type ledge struct {
 	// flat is set for an edge whose ends are on one rank, loops too, see
 	// hierComponent.rank
 	flat bool
+	// turns holds, for an edge along a rank between ports on the sides
+	// of its nodes, which segments of its path turn back in the channel
+	// below the rank, 1, or above it, -1, see flatPortPath
+	turns []int8
 }
 
 // labelRect returns the rect of the edge's label
@@ -88,7 +92,9 @@ func (edge *ledge) ported() bool { return edge.FromPort != CompassAuto || edge.T
 
 // arcShaped reports whether the edge runs along a rank as an arc of
 // three segments, see the flat edges in layout.go
-func (edge *ledge) arcShaped() bool { return !edge.loop() && edge.flat && len(edge.Path) == 4 }
+func (edge *ledge) arcShaped() bool {
+	return !edge.loop() && edge.flat && len(edge.Path) == 4 && edge.turns == nil
+}
 
 // setEnd sets the first point of the edge's path for the start, and the
 // last for the end
