@@ -17,7 +17,8 @@
 //     of them apart by commas
 //   - edge: label, style, color, pencolor, fontcolor, fontname, fontsize,
 //     penwidth, weight, minlen, dir, arrowhead, arrowtail, headport,
-//     tailport, tooltip, pos, lp
+//     tailport, tooltip, pos, lp, and net, which is not Graphviz's: the
+//     net of a schematic the edge is part of, see layout.Edge.Net
 //
 // When every node has a pos, the positions go into layout.Node.Pos and
 // layout keeps them, like dot -n.
@@ -835,6 +836,8 @@ func applyEdgeAttrs(graphID string, edge *layout.Edge, attrs []*ast.Attr) {
 		switch attr.Key {
 		case "weight":
 			setFloat(&edge.Weight, attr.Val)
+		case "net":
+			setString(&edge.Net, attr.Val)
 		case "minlen":
 			// minlen=0, meaning "same rank", is not supported; use rank=same
 			if n, err := strconv.Atoi(attr.Val); err == nil && n > 0 {

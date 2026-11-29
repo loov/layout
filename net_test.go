@@ -1,0 +1,101 @@
+package layout_test
+
+import (
+	"testing"
+
+	"github.com/loov/layout"
+)
+
+// TestNetTree draws the edges of a net from one port as a tree: through
+// the ranks along one trunk, edges to the same port once, and dots where
+// it branches
+func TestNetTree(t *testing.T) {
+	g := layout.NewDigraph()
+	g.Splines = layout.SplinesOrtho
+	s := g.Node("s")
+	s.Shape, s.Label = layout.Record, "<o> o|s"
+	// p and q push c and d down the ranks
+	g.Edge("s", "p")
+	g.Edge("p", "q")
+	g.Edge("q", "c")
+	g.Edge("p", "d")
+	var net []*layout.Edge
+	for _, to := range []string{"a", "b", "c", "d", "a"} {
+		e := layout.NewEdge(s, g.Node(to))
+		e.FromField, e.Net = "o", "n"
+		g.AddEdge(e)
+		net = append(net, e)
+	}
+
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := func(e *layout.Edge) layout.Path { return l.Edge(e).Path }
+
+	if a0, a1 := path(net[0]), path(net[4]); !equalPaths(a0, a1) {
+		t.Errorf("edges to the same port run apart: %v and %v", a0, a1)
+	}
+
+	// c and d cross the rank of p, where the trunk runs
+	y := l.Node(g.Node("p")).Center.Y
+	xc, okc := crossAt(path(net[2]), y)
+	xd, okd := crossAt(path(net[3]), y)
+	if !okc || !okd || xc != xd {
+		t.Errorf("edges to c and d cross the rank of p at %v and %v, want one trunk", xc, xd)
+	}
+
+	if len(l.Junctions) == 0 {
+		t.Fatal("no junctions")
+	}
+	for _, j := range l.Junctions {
+		on := 0
+		for _, e := range net[:4] {
+			if onPath(path(e), j) {
+				on++
+			}
+		}
+		if on < 2 {
+			t.Errorf("junction %v is on %d edges of the net", j, on)
+		}
+	}
+
+	if diag := layout.Diagnose(l); diag.EdgeOverlaps > 0 || diag.EdgeThroughNode > 0 {
+		t.Errorf("%v\n%v", diag, diag.Details)
+	}
+}
+
+func equalPaths(a, b layout.Path) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// crossAt returns the x where the vertical run of path crosses y
+func crossAt(path layout.Path, y layout.Length) (layout.Length, bool) {
+	for i := 1; i < len(path); i++ {
+		a, b := path[i-1], path[i]
+		if a.X == b.X && min(a.Y, b.Y) <= y && y <= max(a.Y, b.Y) {
+			return a.X, true
+		}
+	}
+	return 0, false
+}
+
+// onPath reports whether p lies on an axis-aligned segment of path
+func onPath(path layout.Path, p layout.Vector) bool {
+	for i := 1; i < len(path); i++ {
+		a, b := path[i-1], path[i]
+		if a.X == b.X && p.X == a.X && min(a.Y, b.Y) <= p.Y && p.Y <= max(a.Y, b.Y) ||
+			a.Y == b.Y && p.Y == a.Y && min(a.X, b.X) <= p.X && p.X <= max(a.X, b.X) {
+			return true
+		}
+	}
+	return false
+}

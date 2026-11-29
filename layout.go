@@ -52,6 +52,7 @@ func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, free
 			slideFieldEnds(l, work.trackSpace())
 		}
 	}
+	l.Junctions = junctions(l)
 	return l
 }
 
@@ -697,7 +698,12 @@ func (c *hierComponent) order() {
 	}
 
 	if c.graphdef.MergeEdges && c.graphdef.Splines == SplinesOrtho {
-		mergeEdges(c.graphdef.merged, c.graphdef.Edges, func(node *lnode) int { return c.hnode(node).Rank })
+		// the edges of nets run as trees instead, see netStars
+		others := slices.DeleteFunc(slices.Clone(c.graphdef.Edges), func(edge *ledge) bool { return edge.Net != "" })
+		mergeEdges(c.graphdef.merged, others, func(node *lnode) int { return c.hnode(node).Rank })
+	}
+	if c.graphdef.Splines == SplinesOrtho {
+		c.netStars()
 	}
 }
 
@@ -1365,6 +1371,7 @@ func (c *hierComponent) route() {
 	paths := c.rankPaths()
 	c.flatPaths(paths, byRank)
 	c.assignPaths(paths, byRank)
+	c.netTrunks()
 	c.crossLabelBands()
 	c.shapePaths()
 }
@@ -1568,11 +1575,29 @@ func (c *hierComponent) flatPaths(edgePaths map[*hier.Edge]Path, byRank [][]*lno
 func (c *hierComponent) assignPaths(edgePaths map[*hier.Edge]Path, byRank [][]*lnode) {
 	obstacles := newObstacles(byRank, c.graphdef.EdgePadding)
 	pairKey := func(edge *ledge) *hier.Edge { e, _ := c.hierEdge(edge); return e }
-	pairCount := make(map[*hier.Edge]int, len(c.graphdef.Edges))
-	for _, edge := range c.graphdef.Edges {
-		pairCount[pairKey(edge)]++
+	// the edges that run as one hierarchical edge take lanes side by side,
+	// but for the edges of a net to the same port, which run as one
+	type lane struct {
+		star  int
+		to    *lnode
+		field string
+		port  Compass
 	}
-	pairIndex := map[*hier.Edge]int{}
+	laneOf := func(edge *ledge) any {
+		if star := c.graphdef.stars[edge]; star != 0 {
+			return lane{star, edge.To, edge.ToField, edge.ToPort}
+		}
+		return edge
+	}
+	pairCount := make(map[*hier.Edge]int, len(c.graphdef.Edges))
+	lanes := map[any]int{}
+	for _, edge := range c.graphdef.Edges {
+		k := laneOf(edge)
+		if _, ok := lanes[k]; !ok {
+			lanes[k] = pairCount[pairKey(edge)]
+			pairCount[pairKey(edge)]++
+		}
+	}
 	loops := countLoops(c.graphdef.Edges)
 
 	for _, edge := range c.graphdef.Edges {
@@ -1613,8 +1638,7 @@ func (c *hierComponent) assignPaths(edgePaths map[*hier.Edge]Path, byRank [][]*l
 
 		key := pairKey(edge)
 		if n := pairCount[key]; n > 1 {
-			k := pairIndex[key]
-			pairIndex[key]++
+			k := lanes[laneOf(edge)]
 			// a straight edge between neighbors along a rank
 			along := len(path) == 2 && edge.flat
 			spacing := 2 * c.graphdef.EdgePadding

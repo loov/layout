@@ -12,6 +12,9 @@ type Layout struct {
 	Nodes    []NodeBox
 	Edges    []EdgePath
 	Clusters []ClusterBox
+	// Junctions are where the trees of nets branch, see Edge.Net, which
+	// a schematic marks with a dot.
+	Junctions []Vector
 
 	// indexes into the slices above, built by layout
 	nodeIndex    map[*Node]int

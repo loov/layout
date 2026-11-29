@@ -665,7 +665,8 @@ func arcRoom(graph *lgraph, rows rowSpans) []Length {
 
 // shareJogs takes the jogs of merged edges out of jogs: they turn along
 // one track, the first jog of a group spans the rest, which take its track
-// afterwards, as shared lists them
+// afterwards, as shared lists them. All the jogs of a net star in a
+// channel turn from its trunk, see netTrunks, and share a track too.
 func shareJogs(graph *lgraph, jogs []*jog) (_ []*jog, shared map[*jog][]*jog) {
 	shared = map[*jog][]*jog{}
 	first := map[int]*jog{}
@@ -673,6 +674,8 @@ func shareJogs(graph *lgraph, jogs []*jog) (_ []*jog, shared map[*jog][]*jog) {
 		g := graph.merged[j.edge]
 		id := 0
 		switch {
+		case graph.stars[j.edge] != 0:
+			id = graph.stars[j.edge]
 		case j.index == 0 && g[0] != 0:
 			id = g[0]
 		case j.index == len(j.edge.Path)-2 && g[1] != 0:

@@ -27,6 +27,10 @@ type lgraph struct {
 	// start and the end, see mergeEdges; the components of a graph
 	// share it
 	merged map[*ledge][2]int
+	// stars holds the merge group, see merged, of the edges of a net
+	// that start at one port and run one way down the ranks, which run
+	// as a tree, see hierComponent.netStars
+	stars map[*ledge]int
 	// ortho is routing's buffers, see orthoScratch
 	ortho orthoScratch
 }

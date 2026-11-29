@@ -348,6 +348,19 @@ func TestTurns(t *testing.T) {
 	}
 }
 
+func TestNet(t *testing.T) {
+	graphs, err := ParseString(`digraph { edge [net=vcc]; a -> b; a -> c [net=""] }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := graphs[0].Edges[0].Net; got != "vcc" {
+		t.Errorf("net %q, want vcc", got)
+	}
+	if got := graphs[0].Edges[1].Net; got != "" {
+		t.Errorf("net %q, want none", got)
+	}
+}
+
 func TestStrictGraphsMergeEdges(t *testing.T) {
 	for _, tc := range []struct {
 		src   string

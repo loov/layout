@@ -24,6 +24,9 @@ type Graph struct {
 	Nodes    []Node    `json:"nodes"`
 	Edges    []Edge    `json:"edges"`
 	Clusters []Cluster `json:"clusters,omitempty"`
+	// Junctions are where the trees of nets branch, see
+	// layout.Layout.Junctions, as x, y
+	Junctions [][2]float64 `json:"junctions,omitempty"`
 }
 
 // Node is a node with its center at X, Y and its full Width and Height.
@@ -122,6 +125,10 @@ func Convert(l *layout.Layout) Graph {
 			e.TailLabelPos = &[2]float64{float64(at.TailLabelCenter.X), float64(at.TailLabelCenter.Y)}
 		}
 		out.Edges = append(out.Edges, e)
+	}
+
+	for _, p := range l.Junctions {
+		out.Junctions = append(out.Junctions, [2]float64{float64(p.X), float64(p.Y)})
 	}
 
 	for i, cluster := range graph.Clusters {

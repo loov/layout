@@ -302,11 +302,15 @@ func (svg *writer) writeLabel(graph *layout.Graph, label string, center, radius 
 	svg.write("</foreignObject>")
 }
 
+// junctionRadius is the radius of the dot where the tree of a net branches
+const junctionRadius = 2.5 * layout.Point
+
 // Write renders the laid out graph as an SVG document.
 //
 // Nodes are drawn according to their shape and colors, edges as rounded
-// polylines along their path with an arrowhead on directed edges. Labels
-// wrapped in <...> are emitted as inline HTML.
+// polylines along their path with an arrowhead on directed edges, with a
+// dot where the tree of a net branches. Labels wrapped in <...> are
+// emitted as inline HTML.
 func Write(w io.Writer, l *layout.Layout) error {
 	svg := &writer{}
 	svg.w = w
@@ -376,6 +380,11 @@ func Write(w io.Writer, l *layout.Layout) error {
 				svg.writeLabel(graph, label.Text, label.Center, label.Size.Scale(0.5), path.FontSize, edge.FontName, edge.FontColor)
 			}
 		}
+	}
+
+	// the dots where the trees of nets branch, see layout.Edge.Net
+	for _, p := range l.Junctions {
+		svg.write("<circle class='junction' cx='%v' cy='%v' r='%v' fill='black'/>", p.X, p.Y, junctionRadius)
 	}
 
 	for i, node := range graph.Nodes {
