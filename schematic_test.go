@@ -21,7 +21,7 @@ func TestSchematics(t *testing.T) {
 		score     int
 	}{
 		{"adc", 7, 110},
-		{"pre", 4, 49},
+		{"pre", 4, 48},
 		{"amp", 0, 10},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

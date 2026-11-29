@@ -3,6 +3,7 @@ package layout
 import (
 	"maps"
 	"math"
+	"slices"
 
 	"github.com/loov/layout/internal/draw"
 )
@@ -61,9 +62,40 @@ func turnNodes(graph *Graph, opts Options) *Layout {
 		l = try(orient)
 	}
 
+	// the turnable nodes on the wires of each, see portSets
+	sets := portSets{}
+	for _, edge := range graph.Edges {
+		if netEdge(edge) {
+			sets.join(edge)
+		}
+	}
+	onWire := map[port][]*Node{}
+	for _, edge := range graph.Edges {
+		if !netEdge(edge) {
+			continue
+		}
+		r := sets.root(port{edge.From, edge.FromField})
+		for _, node := range []*Node{edge.From, edge.To} {
+			if node.Turns != 0 && !slices.Contains(onWire[r], node) {
+				onWire[r] = append(onWire[r], node)
+			}
+		}
+	}
+	neighbors := map[*Node][]*Node{}
+	for _, nodes := range onWire {
+		for _, a := range nodes {
+			for _, b := range nodes {
+				if a != b && !hanging[b] && !slices.Contains(neighbors[a], b) {
+					neighbors[a] = append(neighbors[a], b)
+				}
+			}
+		}
+	}
+
 	// a layout for every other orientation of every node, in sweeps
-	// while one helps; a few at a time, or those near crossings, if large
-	// graphs make this slow
+	// while one helps, and with the nodes on its wires turned again to
+	// face their ends there, as a turn can pay only with theirs; a few at
+	// a time, or those near crossings, if large graphs make this slow
 	for range turnSweeps {
 		improved := false
 		for _, node := range turnable {
@@ -77,7 +109,15 @@ func turnNodes(graph *Graph, opts Options) *Layout {
 				trial := maps.Clone(bestOrient)
 				trial[node] = o
 				before := best
-				try(trial)
+				l := try(trial)
+				if len(neighbors[node]) > 0 {
+					next, _ := pickTurns(l, neighbors[node])
+					follow := maps.Clone(trial)
+					maps.Copy(follow, next)
+					if !maps.Equal(follow, trial) {
+						try(follow)
+					}
+				}
 				improved = improved || best != before
 			}
 		}
