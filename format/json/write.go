@@ -118,8 +118,8 @@ func Convert(l *layout.Layout) Graph {
 	out := Graph{
 		ID: graph.ID, Directed: graph.Directed,
 		X: float64(lo.X), Y: float64(lo.Y),
-		Width:  float64(hi.X + graph.NodePadding - lo.X),
-		Height: float64(hi.Y + graph.RowPadding - lo.Y),
+		Width:  float64(hi.X + l.Margin().X - lo.X),
+		Height: float64(hi.Y + l.Margin().Y - lo.Y),
 		Nodes:  []Node{}, Edges: []Edge{},
 	}
 	for i, node := range graph.Nodes {

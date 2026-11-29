@@ -317,7 +317,7 @@ func Write(w io.Writer, l *layout.Layout) error {
 	graph := l.Graph
 
 	topLeft, bottomRight := l.Extent()
-	bottomRight = bottomRight.Add(layout.Vector{X: graph.NodePadding, Y: graph.RowPadding})
+	bottomRight = bottomRight.Add(l.Margin())
 	svg.start(topLeft.X, topLeft.Y, bottomRight.X, bottomRight.Y)
 	svg.writeStyle()
 	svg.writeDefs()

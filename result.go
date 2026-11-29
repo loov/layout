@@ -186,6 +186,16 @@ func (l *Layout) Extent() (min, max Vector) {
 	return min, max
 }
 
+// Margin returns the room to leave past the right and bottom of Extent:
+// the gap between nodes along the ranks, and the gap between ranks across
+// them.
+func (l *Layout) Margin() Vector {
+	if l.Graph.RankDir.Sideways() {
+		return Vector{X: l.Graph.RowPadding, Y: l.Graph.NodePadding}
+	}
+	return Vector{X: l.Graph.NodePadding, Y: l.Graph.RowPadding}
+}
+
 // TopLeft returns the top left corner of the box.
 func (box NodeBox) TopLeft() Vector { return Vector{box.Left(), box.Top()} }
 

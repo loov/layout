@@ -98,3 +98,19 @@ func TestBackByPort(t *testing.T) {
 		t.Errorf("%v\n%v", diag, diag.Details)
 	}
 }
+
+// TestMarginSideways leaves the gap between ranks past the last rank,
+// along x when the ranks run sideways, and the gap between nodes below
+func TestMarginSideways(t *testing.T) {
+	g := layout.NewDigraph()
+	g.RankDir = layout.LeftToRight
+	g.NodePadding, g.RowPadding = 10, 30
+	g.Edge("a", "b")
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := l.Margin(); m != (layout.Vector{X: 30, Y: 10}) {
+		t.Errorf("margin %v, want {30 10}", m)
+	}
+}
