@@ -19,7 +19,7 @@ func TestSchematics(t *testing.T) {
 		crossings int
 		score     int
 	}{
-		{"adc", 5, 199},
+		{"adc", 7, 176},
 		{"pre", 4, 350},
 		{"amp", 0, 38},
 	} {

@@ -397,8 +397,8 @@ func (d *diagnosis) paths() {
 		for a, b := range edge.Path.Segments() {
 			d.diag.EdgeLength += b.Sub(a).Len()
 		}
-		if edge.loop() {
-			continue
+		if edge.loop() || len(edge.Path) < 2 {
+			continue // a loop, or an edge of a net left out, see Edge.Net
 		}
 		if v := edge.To.Center.Sub(edge.From.Center); v.Dot(flow) < 0 {
 			d.diag.BackEdges++

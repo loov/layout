@@ -30,7 +30,10 @@ type Edge struct {
 	// tree: the edges with the same Net that start at the same port, the
 	// same node, field and compass point, run as one line, which branches
 	// off to their ends, with a dot where it branches, see
-	// Layout.Junctions. Edges to the same port draw once. For ranking and
+	// Layout.Junctions. Edges to the same port draw once. Ports that edges
+	// of nets join are one wire whatever their Net: an edge between ports
+	// that the edges before it already join, a repeated one too, is left
+	// out with no Path, as its wire would run twice. For ranking and
 	// ordering they are edges as any other. Edges along a rank and labels
 	// stay apart.
 	Net string

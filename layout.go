@@ -26,10 +26,15 @@ func Hierarchical(graph *Graph, opts Options) (*Layout, error) {
 	if err := graph.validate(); err != nil {
 		return nil, err
 	}
-	if l := turnNodes(graph, opts); l != nil {
-		return l, nil
+	trimmed, loops := withoutNetLoops(graph)
+	l := turnNodes(trimmed, opts)
+	if l == nil {
+		l = layoutTurned(trimmed, opts, nil, false)
 	}
-	return layoutTurned(graph, opts, nil, false), nil
+	if loops != nil {
+		l.restoreEdges(graph, loops)
+	}
+	return l, nil
 }
 
 // layoutTurned lays out a validated graph with its nodes turned as orient

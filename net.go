@@ -257,3 +257,69 @@ func onSegment(p, a, b Vector) bool {
 	return a.X == b.X && p.X == a.X && min(a.Y, b.Y) <= p.Y && p.Y <= max(a.Y, b.Y) ||
 		a.Y == b.Y && p.Y == a.Y && min(a.X, b.X) <= p.X && p.X <= max(a.X, b.X)
 }
+
+// withoutNetLoops returns the graph without the edges of nets, see
+// Edge.Net, between ports that the edges of nets before them already
+// join, and which edges those are, nil when there are none. Edges that
+// share a port, a field of a node or the node itself, are one wire
+// whatever their Net.
+func withoutNetLoops(graph *Graph) (*Graph, map[int]bool) {
+	type end struct {
+		node  *Node
+		field string
+	}
+	parent := map[end]end{}
+	var root func(e end) end
+	root = func(e end) end {
+		p, ok := parent[e]
+		if !ok || p == e {
+			return e
+		}
+		r := root(p)
+		parent[e] = r
+		return r
+	}
+	var loops map[int]bool
+	for i, edge := range graph.Edges {
+		if edge.Net == "" || edge.Invisible {
+			continue
+		}
+		a, b := root(end{edge.From, edge.FromField}), root(end{edge.To, edge.ToField})
+		if a != b {
+			parent[a] = b
+			continue
+		}
+		if loops == nil {
+			loops = map[int]bool{}
+		}
+		loops[i] = true
+	}
+	if loops == nil {
+		return graph, nil
+	}
+	trimmed := *graph
+	trimmed.Edges = nil
+	for i, edge := range graph.Edges {
+		if !loops[i] {
+			trimmed.Edges = append(trimmed.Edges, edge)
+		}
+	}
+	return &trimmed, loops
+}
+
+// restoreEdges gives the layout of the graph without the edges of loops,
+// see withoutNetLoops, the edges of graph, those of loops with no path
+func (l *Layout) restoreEdges(graph *Graph, loops map[int]bool) {
+	paths := l.Edges
+	l.Edges = nil
+	for i := range graph.Edges {
+		if loops[i] {
+			l.Edges = append(l.Edges, EdgePath{})
+			continue
+		}
+		l.Edges = append(l.Edges, paths[0])
+		paths = paths[1:]
+	}
+	l.Graph.Edges = graph.Edges
+	l.edgeIndex = indexOf(graph.Edges)
+}

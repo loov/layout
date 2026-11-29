@@ -7,7 +7,7 @@ import (
 )
 
 // TestNetTree draws the edges of a net from one port as a tree: through
-// the ranks along one trunk, edges to the same port once, and dots where
+// the ranks along one trunk, a repeated edge left out, and dots where
 // it branches
 func TestNetTree(t *testing.T) {
 	g := layout.NewDigraph()
@@ -33,8 +33,8 @@ func TestNetTree(t *testing.T) {
 	}
 	path := func(e *layout.Edge) layout.Path { return l.Edge(e).Path }
 
-	if a0, a1 := path(net[0]), path(net[4]); !equalPaths(a0, a1) {
-		t.Errorf("edges to the same port run apart: %v and %v", a0, a1)
+	if a1 := path(net[4]); len(a1) != 0 {
+		t.Errorf("a repeated edge of the net has path %v", a1)
 	}
 
 	// c and d cross the rank of p, where the trunk runs
@@ -65,18 +65,6 @@ func TestNetTree(t *testing.T) {
 	}
 }
 
-func equalPaths(a, b layout.Path) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
 // crossAt returns the x where the vertical run of path crosses y
 func crossAt(path layout.Path, y layout.Length) (layout.Length, bool) {
 	for i := 1; i < len(path); i++ {
@@ -98,4 +86,37 @@ func onPath(path layout.Path, p layout.Vector) bool {
 		}
 	}
 	return false
+}
+
+// TestNetLoop leaves out the edge of a net between ports that its other
+// edges already join, whatever their Net, so its wire doesn't run twice
+func TestNetLoop(t *testing.T) {
+	g := layout.NewDigraph()
+	g.Splines = layout.SplinesOrtho
+	for _, id := range []string{"a", "b", "c"} {
+		n := g.Node(id)
+		n.Shape, n.Label = layout.Record, "<p> p|"+id
+	}
+	edge := func(from, to, net string) *layout.Edge {
+		e := layout.NewEdge(g.Node(from), g.Node(to))
+		e.FromField, e.ToField, e.Net = "p", "p", net
+		g.AddEdge(e)
+		return e
+	}
+	ab, bc := edge("a", "b", "x"), edge("b", "c", "y")
+	ca := edge("c", "a", "x") // a and c are joined through b
+	ba := edge("b", "a", "x") // repeats ab
+
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Edge(ab).Path) < 2 || len(l.Edge(bc).Path) < 2 {
+		t.Errorf("tree edges have no path: %v, %v", l.Edge(ab).Path, l.Edge(bc).Path)
+	}
+	for _, e := range []*layout.Edge{ca, ba} {
+		if p := l.Edge(e).Path; len(p) != 0 {
+			t.Errorf("%v closes a loop, has path %v", e, p)
+		}
+	}
 }
