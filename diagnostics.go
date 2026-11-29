@@ -51,7 +51,9 @@ type Diagnostics struct {
 	// ShallowCrossings counts crossings at less than 30 degrees, which read
 	// as merging lines.
 	ShallowCrossings int
-	// BackEdges counts edges drawn against the rank direction.
+	// BackEdges counts edges drawn against the rank direction, but for
+	// those that leave a port facing back, or reach one facing ahead,
+	// which go where their ports ask.
 	BackEdges int
 	// Detours counts edges that head away from their end before turning
 	// to it, by more than two arrowhead lengths: readers expect an edge to
@@ -461,7 +463,7 @@ func (d *diagnosis) paths() {
 		if edge.loop() || len(edge.Path) < 2 {
 			continue // a loop, or an edge of a net left out, see Edge.Net
 		}
-		if v := edge.To.Center.Sub(edge.From.Center); v.Dot(flow) < 0 {
+		if v := edge.To.Center.Sub(edge.From.Center); v.Dot(flow) < 0 && !d.portsBack(edge) {
 			d.diag.BackEdges++
 			d.detail("edge %v points against the rank direction", edge)
 		}
@@ -509,6 +511,16 @@ func (d *diagnosis) paths() {
 			d.detail("edge %v has %d bends", edge, bends)
 		}
 	}
+}
+
+// portsBack reports whether the ports of the edge ask it to point back:
+// it leaves one facing against the rank direction or reaches one facing
+// along it
+func (d *diagnosis) portsBack(edge *ledge) bool {
+	side := func(node *lnode, port Compass) Compass {
+		return fieldSide(compassInRankFrame(node.orient.Turn(port), d.graph.RankDir))
+	}
+	return side(edge.From, edge.FromPort) == North || side(edge.To, edge.ToPort) == South
 }
 
 // detour returns how far the path gets further from its end than it

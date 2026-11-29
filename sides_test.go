@@ -73,3 +73,28 @@ func TestFieldSides(t *testing.T) {
 		})
 	}
 }
+
+// TestBackByPort doesn't count an edge as pointing back when it leaves a
+// port that faces back, as it goes where the port asks
+func TestBackByPort(t *testing.T) {
+	g := layout.NewDigraph()
+	g.RankDir = layout.LeftToRight
+	g.Splines = layout.SplinesOrtho
+	u := g.Node("u")
+	u.Shape, u.Label = layout.Record, "<in> in|u"
+	e := layout.NewEdge(u, g.Node("c"))
+	e.FromField, e.FromPort = "in", layout.West
+	g.AddEdge(e)
+	g.Edge("a", "u") // puts u after a, so c can go before it
+
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Node(g.Node("c")).Center.X >= l.Node(u).Center.X {
+		t.Skip("c is not before u")
+	}
+	if diag := layout.Diagnose(l); diag.BackEdges > 0 {
+		t.Errorf("%v\n%v", diag, diag.Details)
+	}
+}
