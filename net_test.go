@@ -120,3 +120,29 @@ func TestNetLoop(t *testing.T) {
 		}
 	}
 }
+
+// TestDiagnoseWire measures the edges of nets that meet at a port as one
+// wire, whatever their Net: their ends meet there on purpose
+func TestDiagnoseWire(t *testing.T) {
+	g := layout.NewDigraph()
+	g.Splines = layout.SplinesOrtho
+	for _, id := range []string{"a", "b", "c"} {
+		n := g.Node(id)
+		n.Shape, n.Label = layout.Record, "<p> p|"+id
+	}
+	for _, e := range [][3]string{{"a", "c", "x"}, {"b", "c", "y"}} {
+		edge := layout.NewEdge(g.Node(e[0]), g.Node(e[1]))
+		edge.FromField, edge.ToField, edge.Net = "p", "p", e[2]
+		g.AddEdge(edge)
+	}
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Wires) != 1 {
+		t.Errorf("got %d wires, want 1: %v", len(l.Wires), l.Wires)
+	}
+	if diag := layout.Diagnose(l); diag.EndOverlaps > 0 || diag.EdgeOverlaps > 0 {
+		t.Errorf("%v\n%v", diag, diag.Details)
+	}
+}

@@ -19,9 +19,9 @@ func TestSchematics(t *testing.T) {
 		crossings int
 		score     int
 	}{
-		{"adc", 7, 176},
-		{"pre", 4, 350},
-		{"amp", 0, 38},
+		{"adc", 7, 139},
+		{"pre", 4, 83},
+		{"amp", 0, 12},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := filepath.Join("testdata", "schematic", tc.name+".gv")

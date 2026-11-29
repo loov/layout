@@ -125,24 +125,27 @@ func (c *hierComponent) netTrunks() {
 	}
 }
 
-// wires returns the wire of each net, see Edge.Net, in the order the
-// nets first come in the edges: the paths of its drawn edges as one set
-// of segments, runs along a line that overlap or touch joined, and the
-// junctions, where three or more runs of the wire meet. Wires that cross
-// without either ending there don't join.
+// wires returns the wires of the nets, see Edge.Net, in the order they
+// first come in the edges, named after the Net of the first: the paths of
+// their drawn edges as one set of segments, runs along a line that
+// overlap or touch joined, and the junctions, where three or more runs of
+// the wire meet. Edges that share a port are one wire whatever their
+// Net, see portSets; wires that cross without either ending there don't
+// join.
 func wires(l *Layout) []Wire {
-	byNet := map[string]*Wire{}
-	var names []string
+	ids := wireIDs(l.Graph.Edges)
+	byID := map[int]*Wire{}
+	var order []int
 	for i, edge := range l.Graph.Edges {
 		path := l.Edges[i].Path
-		if edge.Net == "" || edge.Invisible || len(path) < 2 {
+		if ids[i] < 0 || edge.Invisible || len(path) < 2 {
 			continue
 		}
-		w := byNet[edge.Net]
+		w := byID[ids[i]]
 		if w == nil {
 			w = &Wire{Net: edge.Net}
-			byNet[edge.Net] = w
-			names = append(names, edge.Net)
+			byID[ids[i]] = w
+			order = append(order, ids[i])
 		}
 		for a, b := range path.Segments() {
 			if a != b {
@@ -150,14 +153,74 @@ func wires(l *Layout) []Wire {
 			}
 		}
 	}
-	out := make([]Wire, 0, len(names))
-	for _, name := range names {
-		w := byNet[name]
+	out := make([]Wire, 0, len(order))
+	for _, id := range order {
+		w := byID[id]
 		w.Segments = joinRuns(w.Segments)
 		w.Junctions = junctionsOf(w.Segments)
 		out = append(out, *w)
 	}
 	return out
+}
+
+// port is an end of an edge of a net: a field of a node, or the node
+// itself
+type port struct {
+	node  *Node
+	field string
+}
+
+// portSets holds the ports that edges of nets join, as sets that each
+// point towards their root
+type portSets map[port]port
+
+func (s portSets) root(p port) port {
+	q, ok := s[p]
+	if !ok || q == p {
+		return p
+	}
+	r := s.root(q)
+	s[p] = r
+	return r
+}
+
+// join joins the ports of the ends of edge, false when they already are
+func (s portSets) join(edge *Edge) bool {
+	a, b := s.root(port{edge.From, edge.FromField}), s.root(port{edge.To, edge.ToField})
+	if a == b {
+		return false
+	}
+	s[a] = b
+	return true
+}
+
+// netEdge reports whether the edge is drawn as part of a wire
+func netEdge(edge *Edge) bool { return edge.Net != "" && !edge.Invisible }
+
+// wireIDs returns for each edge which wire it is part of, the index of
+// the first edge of the wire, or -1 for an edge of no net: edges of nets
+// that share a port are one wire
+func wireIDs(edges []*Edge) []int {
+	sets := portSets{}
+	for _, edge := range edges {
+		if netEdge(edge) {
+			sets.join(edge)
+		}
+	}
+	first := map[port]int{}
+	ids := make([]int, len(edges))
+	for i, edge := range edges {
+		ids[i] = -1
+		if !netEdge(edge) {
+			continue
+		}
+		r := sets.root(port{edge.From, edge.FromField})
+		if _, ok := first[r]; !ok {
+			first[r] = i
+		}
+		ids[i] = first[r]
+	}
+	return ids
 }
 
 // joinRuns joins the horizontal and the vertical segments along one line
@@ -260,33 +323,13 @@ func onSegment(p, a, b Vector) bool {
 
 // withoutNetLoops returns the graph without the edges of nets, see
 // Edge.Net, between ports that the edges of nets before them already
-// join, and which edges those are, nil when there are none. Edges that
-// share a port, a field of a node or the node itself, are one wire
-// whatever their Net.
+// join, and which edges those are, nil when there are none, see
+// portSets.
 func withoutNetLoops(graph *Graph) (*Graph, map[int]bool) {
-	type end struct {
-		node  *Node
-		field string
-	}
-	parent := map[end]end{}
-	var root func(e end) end
-	root = func(e end) end {
-		p, ok := parent[e]
-		if !ok || p == e {
-			return e
-		}
-		r := root(p)
-		parent[e] = r
-		return r
-	}
+	sets := portSets{}
 	var loops map[int]bool
 	for i, edge := range graph.Edges {
-		if edge.Net == "" || edge.Invisible {
-			continue
-		}
-		a, b := root(end{edge.From, edge.FromField}), root(end{edge.To, edge.ToField})
-		if a != b {
-			parent[a] = b
+		if !netEdge(edge) || sets.join(edge) {
 			continue
 		}
 		if loops == nil {

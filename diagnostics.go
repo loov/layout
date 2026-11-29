@@ -8,7 +8,11 @@ import (
 )
 
 // Diagnostics counts layout defects that are otherwise only visible by eye.
-// Edge paths are measured as drawn, with rounded corners flattened.
+// Edge paths are measured as drawn, with rounded corners flattened. The
+// edges of a wire, see Layout.Wires, run together on purpose: they don't
+// overlap, cross or crowd each other, and the wire counts its length and
+// corners once, as a tree, not the paths of its edges, which neither
+// bend, wobble nor detour.
 type Diagnostics struct {
 	// NodeOverlaps counts pairs of node boxes that intersect.
 	NodeOverlaps int
@@ -108,6 +112,7 @@ func (diag Diagnostics) Score() int {
 // Diagnose computes Diagnostics for a layout.
 func Diagnose(l *Layout) Diagnostics {
 	d := newDiagnosis(l.work())
+	d.wires(l)
 	d.nodeOverlaps()
 	d.throughNodes()
 	d.segmentPairs()
@@ -140,6 +145,10 @@ type diagnosis struct {
 	nodes    []*lnode
 	edges    []*ledge
 	segments []segment
+	// wire is the wire of each edge of a net, see wireIDs, and trees
+	// the wires of two or more edges
+	wire  map[*ledge]int
+	trees map[int]bool
 }
 
 // segment is a straight piece of an edge as drawn, see newDiagnosis
@@ -189,6 +198,55 @@ func (d *diagnosis) drawn(edge *ledge) Path {
 		return flattenPath(edge.Path, 2*d.graph.RowPadding, d.graph.EdgePadding)
 	}
 	return edge.Path
+}
+
+// wires measures the wires of the layout as trees, and notes which edges
+// are part of one, see Diagnostics
+func (d *diagnosis) wires(l *Layout) {
+	ids := wireIDs(l.Graph.Edges)
+	d.wire, d.trees = map[*ledge]int{}, map[int]bool{}
+	seen := map[int]bool{}
+	for i, edge := range d.graph.Edges {
+		if id := ids[i]; id >= 0 && len(edge.Path) >= 2 {
+			d.wire[edge] = id
+			d.trees[id] = seen[id]
+			seen[id] = true
+		}
+	}
+	for _, w := range l.Wires {
+		ends := map[Vector][2]bool{} // runs ending there across, along
+		for _, s := range w.Segments {
+			d.diag.EdgeLength += s[1].Sub(s[0]).Len()
+			for _, p := range s {
+				e := ends[p]
+				e[boolIndex(s[0].X == s[1].X)] = true
+				ends[p] = e
+			}
+		}
+		for _, e := range ends {
+			if e[0] && e[1] {
+				d.diag.Corners++
+			}
+		}
+	}
+}
+
+func boolIndex(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// together reports whether a and b run together on purpose: merged at an
+// end, see Graph.MergeEdges, or part of one wire
+func (d *diagnosis) together(a, b *ledge) bool {
+	if wa, ok := d.wire[a]; ok && d.trees[wa] {
+		if wb, ok := d.wire[b]; ok && wa == wb {
+			return true
+		}
+	}
+	return d.mergedWith(a, b)
 }
 
 // detail adds a line to the details
@@ -288,7 +346,7 @@ func (d *diagnosis) segmentPairs() {
 				continue
 			}
 			// merged edges run together on purpose, as one line
-			together := d.mergedWith(p.edge, q.edge)
+			together := d.together(p.edge, q.edge)
 			if pair := (edgePair{p.edge, q.edge}); !together && !parallel[pair] && alongside(p, q, diagArrow+diagStroke, 4*diagArrow) {
 				parallel[pair] = true
 				d.diag.ParallelEdges++
@@ -371,7 +429,7 @@ func (d *diagnosis) endOverlaps() {
 	}
 	for i, a := range ends {
 		for _, b := range ends[i+1:] {
-			if a.edge != b.edge && !d.mergedWith(a.edge, b.edge) && a.p.Sub(b.p).Len() < diagArrow {
+			if a.edge != b.edge && !d.together(a.edge, b.edge) && a.p.Sub(b.p).Len() < diagArrow {
 				d.diag.EndOverlaps++
 				d.detail("ends of %v and %v overlap at %v", a.edge, b.edge, a.p)
 			}
@@ -394,8 +452,11 @@ func (d *diagnosis) paths() {
 	}
 
 	for _, edge := range d.edges {
-		for a, b := range edge.Path.Segments() {
-			d.diag.EdgeLength += b.Sub(a).Len()
+		id, inWire := d.wire[edge]
+		if !inWire {
+			for a, b := range edge.Path.Segments() {
+				d.diag.EdgeLength += b.Sub(a).Len()
+			}
 		}
 		if edge.loop() || len(edge.Path) < 2 {
 			continue // a loop, or an edge of a net left out, see Edge.Net
@@ -403,6 +464,9 @@ func (d *diagnosis) paths() {
 		if v := edge.To.Center.Sub(edge.From.Center); v.Dot(flow) < 0 {
 			d.diag.BackEdges++
 			d.detail("edge %v points against the rank direction", edge)
+		}
+		if d.trees[id] && inWire {
+			continue // measured as a tree, see wires
 		}
 		winds := 0.0
 		bends := 0
@@ -437,7 +501,9 @@ func (d *diagnosis) paths() {
 			d.diag.JaggedEdges++
 			d.detail("edge %v winds %.0f degrees", edge, degrees(math.Abs(winds)))
 		}
-		d.diag.Corners += bends
+		if !inWire {
+			d.diag.Corners += bends // the wire's count them, see wires
+		}
 		if bends > 3 {
 			d.diag.BendyEdges++
 			d.detail("edge %v has %d bends", edge, bends)
