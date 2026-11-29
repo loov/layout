@@ -52,7 +52,7 @@ func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, free
 		if work.ForText {
 			grid = textGrid(l.Graph)
 		}
-		compact(l, grid)
+		compact(l, grid, opts.FreeRanks)
 		if !work.ForText {
 			straightenJogs(l)
 			slideFieldEnds(l, work.trackSpace())
@@ -97,6 +97,11 @@ type Options struct {
 	// objects by whole character cells; format/text draws a layout as it
 	// is, so one left uncompacted keeps all its room.
 	NoCompact bool
+	// FreeRanks lets compaction move each node across its rank on its
+	// own, rather than keep the nodes of a rank in line, as a schematic
+	// places parts where their wires are shortest. It needs compaction,
+	// see NoCompact.
+	FreeRanks bool
 }
 
 // Align picks how nodes are spread along their ranks. In left-to-right

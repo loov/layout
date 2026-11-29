@@ -58,11 +58,20 @@ func pointGrid(graph *Graph) compactGrid {
 }
 
 // compact takes the room out from between the objects of l, along x and
-// along y until neither shrinks. Nodes of a rank stay in line. Edge paths
+// along y until neither shrinks. Nodes of a rank stay in line, unless
+// free, see Options.FreeRanks. Edge paths
 // should be orthogonal; a sloped segment moves as a whole with its ends,
 // which keeps it but compacts less around it.
-func compact(l *Layout, grid compactGrid) {
+func compact(l *Layout, grid compactGrid, free bool) {
 	sideways := l.Graph.RankDir.Sideways()
+	// how the nodes of the ranks hold along x, and along y
+	tieX, tieY := rankFree, rankTie
+	if sideways {
+		tieX, tieY = rankTie, rankFree
+	}
+	if free {
+		tieX, tieY = min(tieX, rankOrder), min(tieY, rankOrder)
+	}
 
 	// a cluster is as wide as its label on the top of its frame, see
 	// format/text's clusterLabelWidth, and two cells tall for its frame
@@ -102,10 +111,10 @@ func compact(l *Layout, grid compactGrid) {
 	}
 	settle := func() {
 		for range 4 {
-			moved := compactAxis(l, cell, grid, sideways, false, spanX, crowd, nil)
+			moved := compactAxis(l, cell, grid, tieX, false, spanX, crowd, nil)
 			simplify()
 			transposeLayout(l)
-			moved = compactAxis(l, Vector{X: cell.Y, Y: cell.X}, grid, !sideways, true, spanY, crowd, nil) || moved
+			moved = compactAxis(l, Vector{X: cell.Y, Y: cell.X}, grid, tieY, true, spanY, crowd, nil) || moved
 			transposeLayout(l)
 			simplify()
 			if !moved {
@@ -135,10 +144,10 @@ func compact(l *Layout, grid compactGrid) {
 		ok := false
 		if flip {
 			transposeLayout(l)
-			ok = jogAxis(l, Vector{X: cell.Y, Y: cell.X}, grid, !sideways, true, spanY, crowd, beside)
+			ok = jogAxis(l, Vector{X: cell.Y, Y: cell.X}, grid, tieY, true, spanY, crowd, beside)
 			transposeLayout(l)
 		} else {
-			ok = jogAxis(l, cell, grid, sideways, false, spanX, crowd, beside)
+			ok = jogAxis(l, cell, grid, tieX, false, spanX, crowd, beside)
 		}
 		if !ok {
 			return false
@@ -365,6 +374,7 @@ type compactPass struct {
 	cell Vector
 	grid compactGrid
 	flip bool // l is transposed
+	tie  rankHold
 	// edges that share an end or a run with another, see crowded
 	crowded []bool
 
@@ -405,11 +415,21 @@ func (s rowSpan) has(row int) bool { return s.c0 <= row && row <= s.c1 }
 // empty reports whether s holds no rows
 func (s rowSpan) empty() bool { return s.c0 > s.c1 }
 
+// rankHold is how the nodes of the ranks hold along an axis as compaction
+// moves them, see compactAxis
+type rankHold uint8
+
+const (
+	rankFree  rankHold = iota // across the ranks
+	rankOrder                 // each edge keeps its head past its tail, see Options.FreeRanks
+	rankTie                   // the nodes of a rank stay in line
+)
+
 // compactAxis pushes the objects of l together along x, with the nodes
-// of a rank in line when tie is set (ranks are columns), and reports
+// of the ranks held as tie says (ranks are columns), and reports
 // whether anything moved; l is transposed when flip is set. A cluster i
 // stays at least span[i] cells wide.
-func compactAxis(l *Layout, cell Vector, grid compactGrid, tie, flip bool, span []int, crowd []bool, jogs map[edgeAt]bool) bool {
+func compactAxis(l *Layout, cell Vector, grid compactGrid, tie rankHold, flip bool, span []int, crowd []bool, jogs map[edgeAt]bool) bool {
 	p, n, cons, lower, reach := newPass(l, cell, grid, tie, flip, span, crowd, jogs)
 	d := leastSolution(n, cons, lower)
 	d = shortenRuns(n, cons, lower, reach, d)
@@ -418,9 +438,9 @@ func compactAxis(l *Layout, cell Vector, grid compactGrid, tie, flip bool, span 
 
 // newPass returns a pass along x, its variables, their constraints and
 // how far they reach, see compactAxis
-func newPass(l *Layout, cell Vector, grid compactGrid, tie, flip bool, span []int, crowd []bool, jogs map[edgeAt]bool) (p *compactPass, n int, cons []constraint, lower, reach []int) {
-	p = &compactPass{l: l, cell: cell, grid: grid, flip: flip, crowded: crowd, jogs: jogs, jogGroup: map[edgeAt]bool{}}
-	p.addNodes(tie)
+func newPass(l *Layout, cell Vector, grid compactGrid, tie rankHold, flip bool, span []int, crowd []bool, jogs map[edgeAt]bool) (p *compactPass, n int, cons []constraint, lower, reach []int) {
+	p = &compactPass{l: l, cell: cell, grid: grid, flip: flip, crowded: crowd, jogs: jogs, jogGroup: map[edgeAt]bool{}, tie: tie}
+	p.addNodes(tie == rankTie)
 	p.addEdges()
 	p.addClusters(span)
 	n = p.variables()
@@ -448,7 +468,7 @@ func newPass(l *Layout, cell Vector, grid compactGrid, tie, flip bool, span []in
 
 // jogAxis splits the runs that hold the width of l along x, see
 // critical, compacts with jogs there, and reports whether it split any
-func jogAxis(l *Layout, cell Vector, grid compactGrid, tie, flip bool, span []int, crowd []bool, beside bool) bool {
+func jogAxis(l *Layout, cell Vector, grid compactGrid, tie rankHold, flip bool, span []int, crowd []bool, beside bool) bool {
 	p, n, cons, lower, reach := newPass(l, cell, grid, tie, flip, span, crowd, nil)
 	splits := p.critical(cons, leastSolution(n, cons, lower), lower, reach, beside)
 	if len(splits) == 0 {
@@ -1185,6 +1205,26 @@ func (p *compactPass) constraints(span []int) (cons []constraint) {
 		dist := b.lo - a.hi
 		cons = append(cons, constraint{varOf[a.item], varOf[b.item], min(span[i], dist) - dist, false})
 		mark(a.rows(), b.rows())
+	}
+
+	// an edge keeps its head past its tail, or level with it on one rank,
+	// as ranks in line would keep it, see Options.FreeRanks; an edge drawn
+	// back stays free. Nodes are items 0 to n-1.
+	if p.tie == rankOrder {
+		back := p.l.Graph.RankDir == RightToLeft || p.l.Graph.RankDir == BottomToTop
+		index := indexOf(p.l.Graph.Nodes)
+		for _, edge := range p.l.Graph.Edges {
+			a, b := index[edge.From], index[edge.To]
+			if back {
+				a, b = b, a
+			}
+			ca, cb := p.col(p.l.Nodes[a].Center.X), p.col(p.l.Nodes[b].Center.X)
+			if ca > cb || varOf[a] == varOf[b] {
+				continue
+			}
+			cons = append(cons, constraint{varOf[a], varOf[b], min(1, cb-ca) - (cb - ca), false})
+			mark(objs[a].rows(), objs[b].rows())
+		}
 	}
 
 	return cons

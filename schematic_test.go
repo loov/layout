@@ -55,3 +55,33 @@ func TestSchematics(t *testing.T) {
 		})
 	}
 }
+
+// TestFreeRanks lets the nodes of pre leave the lines of their ranks,
+// which shortens its wires, with nothing overlapping, no more crossings,
+// and no edge turned back against the ranks
+func TestFreeRanks(t *testing.T) {
+	graphs, err := dot.ParseFile(filepath.Join("testdata", "schematic", "pre.gv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := func(free bool) (int, layout.Diagnostics) {
+		l, err := layout.Hierarchical(graphs[0], layout.Options{FreeRanks: free})
+		if err != nil {
+			t.Fatal(err)
+		}
+		xs := map[layout.Length]bool{}
+		for _, n := range l.Nodes {
+			xs[n.Center.X] = true
+		}
+		return len(xs), layout.Diagnose(l)
+	}
+	tied, tdiag := lines(false)
+	free, fdiag := lines(true)
+	if free <= tied {
+		t.Errorf("nodes are in %d columns free, %d tied; want more free", free, tied)
+	}
+	if fdiag.NodeOverlaps > 0 || fdiag.EdgeThroughNode > 0 || fdiag.EdgeCrossings > tdiag.EdgeCrossings || fdiag.EdgeLength >= tdiag.EdgeLength ||
+		fdiag.BackEdges > 0 || fdiag.Score() > tdiag.Score() {
+		t.Errorf("free %v\ntied %v", fdiag, tdiag)
+	}
+}
