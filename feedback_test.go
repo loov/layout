@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/loov/layout"
+	"github.com/loov/layout/format/dot"
 )
 
 // TestFeedbackBeside keeps the feedback loop of an amplifier beside it, on
@@ -75,4 +76,32 @@ func feedbackAmp(nets bool) (g *layout.Graph, u, rf, load *layout.Node) {
 	wire(rf, "p1", layout.West, u, "fb", layout.West)
 	wire(u, "out", layout.East, load, "p1", layout.West)
 	return g, u, rf, load
+}
+
+// TestFeedbackOrder puts the parts of the loop of the second op-amp in
+// pre that lead to the output of the first, R11, past those that lead to
+// its own, C6 and R12, here kept upright, along the rank, on the side its
+// wires pass fewer pins to, so that the wire of the other output runs
+// around them rather than across
+func TestFeedbackOrder(t *testing.T) {
+	graphs, err := dot.ParseFile("testdata/schematic/pre.gv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := graphs[0]
+	g.NodeByID["C6"].Turns, g.NodeByID["R12"].Turns = 0, 0
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := l.Node(g.NodeByID["U1"])
+	r11 := l.Node(g.NodeByID["R11"])
+	if r11.Top() < u.Bottom() {
+		t.Fatalf("R11 at %v is not below U1 at %v", r11.Center, u.Center)
+	}
+	for _, id := range []string{"C6", "R12"} {
+		if b := l.Node(g.NodeByID[id]); b.Center.Y >= r11.Center.Y {
+			t.Errorf("%s at %v is past R11 at %v", id, b.Center, r11.Center)
+		}
+	}
 }

@@ -386,6 +386,7 @@ type hierComponent struct {
 	added     map[[2]hier.ID]int      // how many hierarchical edges build added by (src, dst)
 	flatBelow map[*lnode]Length       // room below a node for the labels of edges along its rank
 	flatLead  map[[2]hier.ID]bool     // the way edges along a rank to feedback loops lead, see placeFeedback
+	bands     []feedbackBand          // the feedback loops, see placeFeedback
 	align     hier.Align
 
 	// buffers that route fills again on every call, see route

@@ -24,6 +24,10 @@ type feedbackBand struct {
 	// before is set for those before the node along the rank, which
 	// sideways is above it
 	before map[*lnode]bool
+	// reach is how far from their side of the node the ports they lead
+	// between go, along it: those that reach further go further out, so
+	// that their wires run around the others rather than across them
+	reach map[*lnode]Length
 }
 
 // feedbackBands finds the feedback loops of the nodes with edges at ports
@@ -135,6 +139,36 @@ func (c *hierComponent) feedbackBands() []feedbackBand {
 		return dist
 	}
 
+	// passed counts the ports of a node with other nets than those of a
+	// loop node, nets, that the wires to its ports pass on their way
+	// before the node along the rank, or after it
+	passed := func(up, down *side, nets []int, before bool) int {
+		count := 0
+		for _, s := range []*side{up, down} {
+			var own []Length
+			for _, n := range nets {
+				own = append(own, s.at[n]...)
+			}
+			if len(own) == 0 {
+				continue
+			}
+			lo, hi := slices.Min(own), slices.Max(own)
+			ports := map[Length]bool{} // a port with several edges once
+			for n, xs := range s.at {
+				if slices.Contains(nets, n) {
+					continue
+				}
+				for _, x := range xs {
+					if before && x < lo || !before && x > hi {
+						ports[x] = true
+					}
+				}
+			}
+			count += len(ports)
+		}
+		return count
+	}
+
 	// the nodes with the most pins host loops first; the nodes of a loop
 	// have fewer than its node, so that a part on the loop of a chip
 	// doesn't take the chip for its own
@@ -154,7 +188,7 @@ func (c *hierComponent) feedbackBands() []feedbackBand {
 		}
 		fromBottom := reach(node, down.nets, up.nets)
 		fromTop := reach(node, up.nets, down.nets)
-		band := feedbackBand{node: node, before: map[*lnode]bool{}}
+		band := feedbackBand{node: node, before: map[*lnode]bool{}, reach: map[*lnode]Length{}}
 		for _, v := range c.graphdef.Nodes {
 			b, okb := fromBottom[v]
 			t, okt := fromTop[v]
@@ -162,18 +196,33 @@ func (c *hierComponent) feedbackBands() []feedbackBand {
 				continue
 			}
 			// the side of the ports on node that it leads between
-			var sum Length
+			var sum, lo, hi Length
 			var count int
 			for _, s := range []*side{up, down} {
 				for _, n := range byNode[v] {
 					for _, x := range s.at[n] {
 						sum += x
+						if count == 0 || x < lo {
+							lo = x
+						}
+						if count == 0 || x > hi {
+							hi = x
+						}
 						count++
 					}
 				}
 			}
 			band.nodes = append(band.nodes, v)
 			band.before[v] = count == 0 || sum <= 0
+			// the side its wires pass fewer ports of node to, in the
+			// middle that one the ports lead between
+			if b, a := passed(up, down, byNode[v], true), passed(up, down, byNode[v], false); a != b {
+				band.before[v] = b < a
+			}
+			band.reach[v] = -lo // from the side after the node
+			if band.before[v] {
+				band.reach[v] = hi
+			}
 		}
 		if len(band.nodes) == 0 || len(band.nodes) > feedbackSize {
 			continue
@@ -238,7 +287,8 @@ func (c *hierComponent) pinNets() map[pinKey]int {
 // the edges between them along the rank lead, see hier.Graph.Flat and
 // leadFeedback
 func (c *hierComponent) placeFeedback() {
-	for _, band := range c.feedbackBands() {
+	c.bands = c.feedbackBands()
+	for _, band := range c.bands {
 		u := c.hnode(band.node)
 		group := hier.Nodes{u}
 		for _, v := range band.nodes {
@@ -260,13 +310,54 @@ func (c *hierComponent) placeFeedback() {
 
 // leadFeedback turns the edges along the rank between nodes and their
 // feedback loops the way flatLead says, which orders the loop before or
-// after the node, see placeFeedback
+// after the node, see placeFeedback, and orders the nodes of a loop on
+// each side outward by their reach, see feedbackBand, with edges along
+// the rank that aren't drawn where there are none
 func (c *hierComponent) leadFeedback() {
+	for _, band := range c.bands {
+		for _, before := range []bool{false, true} {
+			var side []*lnode
+			for _, v := range band.nodes {
+				if band.before[v] == before {
+					side = append(side, v)
+				}
+			}
+			for _, a := range side {
+				for _, b := range side {
+					c.leadOut(band.reach[a] < band.reach[b], c.hnode(a), c.hnode(b), before)
+				}
+			}
+		}
+	}
 	for i, f := range c.graph.Flat {
 		if c.flatLead[[2]hier.ID{f[1].ID, f[0].ID}] {
 			c.graph.Flat[i] = [2]*hier.Node{f[1], f[0]}
 		}
 	}
+}
+
+// leadOut orders far further from the node of a feedback loop than near,
+// when ok and they are on one rank: before it along the rank, or after,
+// with an edge along the rank that isn't drawn when they have none
+func (c *hierComponent) leadOut(ok bool, near, far *hier.Node, before bool) {
+	if !ok || near.Rank != far.Rank {
+		return
+	}
+	lead := [2]hier.ID{near.ID, far.ID}
+	if before {
+		lead = [2]hier.ID{far.ID, near.ID}
+	}
+	c.flatLead[lead] = true
+	if slices.ContainsFunc(c.graph.Flat, func(f [2]*hier.Node) bool {
+		return f[0] == near && f[1] == far || f[0] == far && f[1] == near
+	}) {
+		return
+	}
+	c.graph.Flat = append(c.graph.Flat, [2]*hier.Node{c.graph.Nodes[lead[0]], c.graph.Nodes[lead[1]]})
+	if c.graph.Unseen == nil {
+		c.graph.Unseen = map[[2]hier.ID]bool{}
+	}
+	c.graph.Unseen[lead] = true
 }
 
 // flatPortPath returns the path of an edge along a rank from p0 to p1,
