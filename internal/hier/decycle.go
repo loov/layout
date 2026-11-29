@@ -18,7 +18,11 @@ import (
 // it. Each is improved by moving single nodes to where the fewest of their
 // edges point back, and the one that reverses the least weight is kept,
 // the first on a tie.
+//
+// The edges in Backward are reversed first, as the ends they run between
+// ask for.
 func Decycle(graph *Graph) {
+	graph.reverseBackward()
 	if !graph.IsCyclic() {
 		return
 	}
@@ -182,5 +186,39 @@ func Decycle(graph *Graph) {
 	for _, node := range graph.Nodes {
 		node.In.Normalize()
 		node.Out.Normalize()
+	}
+}
+
+// reverseBackward reverses the edges in Backward, with their weights and
+// minimum lengths, which add to those of the edges already the other way
+func (graph *Graph) reverseBackward() {
+	if len(graph.Backward) == 0 {
+		return
+	}
+	for _, src := range graph.Nodes {
+		for _, dst := range slices.Clone(src.Out) {
+			if !graph.Backward[[2]ID{src.ID, dst.ID}] || !src.Out.Contains(dst) {
+				continue
+			}
+			copies := 0
+			for _, d := range src.Out {
+				if d == dst {
+					copies++
+				}
+			}
+			weight, minlen := graph.Weight(src, dst), graph.MinLen(src, dst)
+			if dst.Out.Contains(src) {
+				weight += graph.Weight(dst, src)
+				minlen = max(minlen, graph.MinLen(dst, src))
+			}
+			src.Out.Remove(dst)
+			dst.In.Remove(src)
+			graph.forgetEdge(src, dst)
+			for range copies {
+				graph.AddEdge(dst, src)
+			}
+			graph.SetWeight(dst, src, weight)
+			graph.SetMinLen(dst, src, minlen)
+		}
 	}
 }

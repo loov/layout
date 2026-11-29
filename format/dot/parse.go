@@ -33,8 +33,9 @@
 //   - Styles other than solid, dashed, dotted, bold, filled and invis
 //     are ignored; rounded and diagonals have no effect.
 //   - A port names a field of a record, see layout.Edge.FromField, or of
-//     an HTML-like table with borders, or a compass point; the compass
-//     point of a field, as in "node:f0:s", is ignored.
+//     an HTML-like table with borders, or a compass point. The compass
+//     point of a field, as in "node:f0:w", pins the end to that side of
+//     the node, level with the field, rather than to the field's corner.
 //   - minlen=0 is ignored; put such nodes in a rank=same subgraph.
 //   - The graph label, labels on subgraphs that are not clusters and
 //     xlabel are not drawn. headlabel and taillabel go beside the ends
@@ -194,15 +195,19 @@ func expandLabel(raw string, names ...string) string {
 
 // resolvePort returns the field and the compass point of a port on node,
 // see parsePort: a field that the label of the node names, in a <port>
-// of a record or a port of an HTML-like table, is that field and no
-// compass point; otherwise the port is the compass point alone
+// of a record or a port of an HTML-like table, is that field, with the
+// compass point of "f1:w", which pins the end to that side of the node,
+// see layout.Edge.FromField; otherwise the port is the compass point alone
 func resolvePort(node *layout.Node, field string, compass layout.Compass) (string, layout.Compass) {
 	if field == "" {
 		return "", compass
 	}
 	label := node.Label
 	if strings.Contains(label, "<"+field+">") || strings.Contains(label, `port="`+field+`"`) {
-		return field, layout.CompassAuto
+		if parseCompass(field) == compass {
+			compass = layout.CompassAuto // a field named like a compass point
+		}
+		return field, compass
 	}
 	return "", compass
 }

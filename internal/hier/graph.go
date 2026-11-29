@@ -27,6 +27,10 @@ type Graph struct {
 	// rank, positioning doesn't pull their ends together, see
 	// positionSimplex
 	Unseen map[[2]ID]bool
+	// Backward holds the edges by (src, dst) that Decycle reverses
+	// whether or not they close a cycle, such as for the sides their
+	// ends are pinned to
+	Backward map[[2]ID]bool
 	// minlens holds the minimum rank span of edges by (src, dst);
 	// missing means 1
 	minlens map[[2]ID]int32

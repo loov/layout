@@ -15,8 +15,14 @@ type Edge struct {
 	// FromField and ToField attach the edge ends to fields of record
 	// nodes, by the names of their ports, such as f1 for "<f1> text":
 	// an end goes on the side of the node facing the other end, across
-	// from the middle of the field. A field the node doesn't have, or a
-	// node that isn't a record, leaves the end free.
+	// from the middle of the field. With FromPort or ToPort set too, the
+	// end goes on the side of the node that the compass point names
+	// instead, in the drawing's directions whatever the RankDir: North,
+	// NorthEast and NorthWest the top, South and the like the bottom,
+	// West the left and East the right. An end on a side facing away
+	// from the other end leaves the node there and runs around it. A
+	// field the node doesn't have, or a node that isn't a record, leaves
+	// the end free.
 	FromField, ToField string
 	// ArrowHead and ArrowTail select the markers at the To and From ends
 	ArrowHead, ArrowTail Arrow

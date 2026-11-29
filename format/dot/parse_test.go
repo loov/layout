@@ -301,6 +301,35 @@ func TestPorts(t *testing.T) {
 	}
 }
 
+func TestFieldSides(t *testing.T) {
+	src := `digraph {
+		a [shape=record, label="<p1> x|<n> y"]
+		b [shape=record, label="<p2> z"]
+		a:p1:w -> b:p2
+		a:n -> b:p2:se
+		a:n:n -> b:p2:n
+	}`
+	graphs, err := ParseString(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []struct {
+		fromField, toField string
+		from, to           layout.Compass
+	}{
+		{"p1", "p2", layout.West, layout.CompassAuto},
+		{"n", "p2", layout.CompassAuto, layout.SouthEast},
+		// a field named like a compass point; the side is said twice
+		{"n", "p2", layout.CompassAuto, layout.North},
+	} {
+		e := graphs[0].Edges[i]
+		if e.FromField != want.fromField || e.ToField != want.toField || e.FromPort != want.from || e.ToPort != want.to {
+			t.Errorf("edge %d: %q:%q -> %q:%q, want %q:%q -> %q:%q", i, e.FromField, e.FromPort, e.ToField, e.ToPort,
+				want.fromField, want.from, want.toField, want.to)
+		}
+	}
+}
+
 func TestStrictGraphsMergeEdges(t *testing.T) {
 	for _, tc := range []struct {
 		src   string

@@ -95,30 +95,154 @@ func routed(edge *ledge) bool { return !edge.flat && len(edge.Path) >= 2 }
 // stepOut makes ends on side ports step out sideways before turning,
 // instead of running along the node outline, and ends on the top or
 // bottom facing away from where the edge goes step out and around the
-// node, instead of running through it
+// node, instead of running through it. The ends of a side each step out
+// on a track of their own, see findOutTracks, but the ends at one port, which
+// are one pin, share theirs.
 func stepOut(graph *lgraph, pad Length) {
-	offset := map[Compass]Length{West: -pad, East: pad}
+	gap := pad
+	if !graph.ForText {
+		gap = graph.trackSpace()
+	}
+	tracks := findOutTracks(graph)
 	for _, edge := range graph.Edges {
 		if !routed(edge) {
 			continue
 		}
-		if dx := offset[edge.FromPort]; dx != 0 {
+		if k, ok := tracks.track[outEnd{edge, true}]; ok && sideways(edge.FromPort) {
 			p := edge.Path[0]
-			edge.Path = slices.Insert(edge.Path, 1, Vector{p.X + dx, p.Y})
+			edge.Path = slices.Insert(edge.Path, 1, Vector{p.X + sideStep(edge.FromPort, k, pad, gap), p.Y})
 		}
-		if dx := offset[edge.ToPort]; dx != 0 {
+		if k, ok := tracks.track[outEnd{edge, false}]; ok && sideways(edge.ToPort) {
 			p := edge.Path[len(edge.Path)-1]
-			edge.Path = slices.Insert(edge.Path, len(edge.Path)-1, Vector{p.X + dx, p.Y})
+			edge.Path = slices.Insert(edge.Path, len(edge.Path)-1, Vector{p.X + sideStep(edge.ToPort, k, pad, gap), p.Y})
 		}
-		if around := aroundNode(edge.From, edge.FromPort, edge.Path[0], edge.Path[1], edge.Path[len(edge.Path)-1], pad); around != nil {
+		if k, ok := tracks.track[outEnd{edge, true}]; ok && !sideways(edge.FromPort) {
+			around := aroundNode(edge.From, edge.FromPort, edge.Path[0], edge.Path[1], edge.Path[len(edge.Path)-1], pad, gap, k, tracks.sides(edge.From))
 			edge.Path = slices.Insert(edge.Path, 1, around...)
 		}
 		last := len(edge.Path) - 1
-		if around := aroundNode(edge.To, edge.ToPort, edge.Path[last], edge.Path[last-1], edge.Path[0], pad); around != nil {
+		if k, ok := tracks.track[outEnd{edge, false}]; ok && !sideways(edge.ToPort) {
+			around := aroundNode(edge.To, edge.ToPort, edge.Path[last], edge.Path[last-1], edge.Path[0], pad, gap, k, tracks.sides(edge.To))
 			slices.Reverse(around)
 			edge.Path = slices.Insert(edge.Path, last, around...)
 		}
 	}
+}
+
+// sideways reports whether port is on a side along the rank, West or East
+func sideways(port Compass) bool { return port == West || port == East }
+
+// sideStep returns how far sideways an end at a port on a side along the
+// rank steps out on track k of the side
+func sideStep(port Compass, k int, pad, gap Length) Length {
+	d := pad + Length(k)*gap
+	if port == West {
+		return -d
+	}
+	return d
+}
+
+// outEnd is the start or the end of an edge
+type outEnd struct {
+	edge  *ledge
+	start bool
+}
+
+// outTracks are the tracks of the ends that step out of their nodes,
+// counted from the node out, see findOutTracks
+type outTracks struct {
+	track map[outEnd]int
+	// how many tracks the ends at the West and East sides of a node take
+	side map[*lnode][2]int
+}
+
+// sides returns how many tracks the ends at the West and East sides of
+// node take, which the runs around the node keep outside of
+func (tracks *outTracks) sides(node *lnode) [2]int { return tracks.side[node] }
+
+// findOutTracks gives the ends at the sides along the rank, which step
+// out and turn up or down the ranks, and the ends that go around their
+// nodes, see aroundNode, tracks counted from the node out: the ends that
+// turn first take the inner tracks, so that no end crosses the run of
+// another on its way out. All the ends at one port, a pin, share a track.
+func findOutTracks(graph *lgraph) *outTracks {
+	tracks := &outTracks{track: map[outEnd]int{}, side: map[*lnode][2]int{}}
+
+	// a group is the ends of a side of a node that share tracks
+	type group struct {
+		node *lnode
+		port Compass // West or East, or the side the ends go around from
+		way  bool    // around: to the right; along the rank: unused
+	}
+	type pin struct {
+		field string
+		port  Compass
+	}
+	type end struct {
+		outEnd
+		pin   pin
+		at    Length // along the side
+		order Length // the ends that turn first come first
+	}
+	groups := map[group][]end{}
+	var keys []group
+	add := func(g group, e end) {
+		if groups[g] == nil {
+			keys = append(keys, g)
+		}
+		groups[g] = append(groups[g], e)
+	}
+	for _, edge := range graph.Edges {
+		if !routed(edge) {
+			continue
+		}
+		path := edge.Path
+		for _, start := range []bool{true, false} {
+			node, port, field, p, next, far := edge.From, edge.FromPort, edge.FromField, path[0], path[1], path[len(path)-1]
+			if !start {
+				node, port, field, p, next, far = edge.To, edge.ToPort, edge.ToField, path[len(path)-1], path[len(path)-2], path[0]
+			}
+			e := end{outEnd: outEnd{edge, start}, pin: pin{field, port}, at: p.Y}
+			switch {
+			case sideways(port):
+				// ends heading down turn the lowest first, those
+				// heading up the highest first; down before up
+				e.order = -p.Y
+				if next.Y < p.Y {
+					e.order = p.Y + Length(math.MaxFloat32/2)
+				}
+				add(group{node, port, false}, e)
+			case faceAway(node, port, far):
+				right := next.X >= node.Center.X
+				// the end nearest the corner it turns at turns first
+				e.order = -p.X
+				if !right {
+					e.order = p.X
+				}
+				add(group{node, fieldSide(port), right}, e)
+			}
+		}
+	}
+
+	for _, g := range keys {
+		ends := groups[g]
+		slices.SortStableFunc(ends, func(a, b end) int { return cmp.Compare(a.order, b.order) })
+		k := map[pin]int{}
+		for _, e := range ends {
+			t, ok := k[e.pin]
+			if !ok {
+				t = len(k)
+				k[e.pin] = t
+			}
+			tracks.track[e.outEnd] = t
+		}
+		if sideways(g.port) {
+			n := tracks.side[g.node]
+			n[map[Compass]int{West: 0, East: 1}[g.port]] = len(k)
+			tracks.side[g.node] = n
+		}
+	}
+	return tracks
 }
 
 // slotEnd is an end of an edge on a side of a node, see slotEnds
@@ -1238,28 +1362,46 @@ func unorderedNodes(edge *ledge) [2]*lnode {
 	return [2]*lnode{edge.From, edge.To}
 }
 
+// faceAway reports whether the end at port on the top or bottom of node
+// faces away from far, where the edge goes
+func faceAway(node *lnode, port Compass, far Vector) bool {
+	switch fieldSide(port) {
+	case North:
+		return far.Y > node.Center.Y
+	case South:
+		return far.Y < node.Center.Y
+	}
+	return false
+}
+
 // aroundNode returns the points from the end at a port on the top or
 // bottom of node out past it, beside the node, toward next, and on past
-// its other side, when the edge goes to far on that side; nil when it
-// goes the way it faces. Stopping beside the node would leave the jog
-// toward next on the side the port faces, and the line from there would
-// run back through the node.
-func aroundNode(node *lnode, port Compass, end, next, far Vector, pad Length) []Vector {
-	var y, past Length
-	switch {
-	case (port == North || port == NorthEast || port == NorthWest) && far.Y > node.Center.Y:
-		y, past = node.Top()-pad, node.Bottom()+pad
-	case (port == South || port == SouthEast || port == SouthWest) && far.Y < node.Center.Y:
-		y, past = node.Bottom()+pad, node.Top()-pad
-	default:
+// its other side, on track k counted from the node out, when the edge
+// goes to far on that side; nil when it goes the way it faces. Stopping
+// beside the node would leave the jog toward next on the side the port
+// faces, and the line from there would run back through the node. The
+// run beside the node keeps outside the tracks of the ends at its side
+// ports, sides, see stepOut.
+func aroundNode(node *lnode, port Compass, end, next, far Vector, pad, gap Length, k int, sides [2]int) []Vector {
+	if !faceAway(node, port, far) {
 		return nil
 	}
+	out := pad + Length(k)*gap
+	y, past := node.Top()-out, node.Bottom()+out
+	if fieldSide(port) == South {
+		y, past = past, y
+	}
 
-	// a pad further out than the ends at side ports step out, see
-	// stepOut, which turn where they did
-	x := node.Right() + 2*pad
+	// a pad further out than the ends at side ports step out, which turn
+	// where they did
+	side := sides[1]
 	if next.X < node.Center.X {
-		x = node.Left() - 2*pad
+		side = sides[0]
+	}
+	beside := max(2*pad, pad+Length(side)*gap) + Length(k)*gap
+	x := node.Right() + beside
+	if next.X < node.Center.X {
+		x = node.Left() - beside
 	}
 	return []Vector{{end.X, y}, {x, y}, {x, past}}
 }

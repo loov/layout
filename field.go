@@ -60,12 +60,23 @@ func (graph *lgraph) fieldOffset(node *lnode, field string) (Vector, bool) {
 }
 
 // fieldEnd returns where an edge end at the field of a record node goes,
-// coming from next: on the side of the node facing next, across from the
-// middle of the field
-func (graph *lgraph) fieldEnd(node *lnode, field string, next Vector) Vector {
+// coming from next: across from the middle of the field, on the side of
+// the node that port names in the frame, see fieldSide, or else on the
+// side facing next
+func (graph *lgraph) fieldEnd(node *lnode, field string, port Compass, next Vector) Vector {
 	d, ok := graph.fieldOffset(node, field)
 	if !ok {
 		return node.Boundary(next)
+	}
+	switch fieldSide(port) {
+	case North:
+		return Vector{node.Center.X + d.X, node.Top()}
+	case South:
+		return Vector{node.Center.X + d.X, node.Bottom()}
+	case West:
+		return Vector{node.Left(), node.Center.Y + d.Y}
+	case East:
+		return Vector{node.Right(), node.Center.Y + d.Y}
 	}
 	y := node.Top()
 	if next.Y > node.Center.Y {
@@ -74,12 +85,33 @@ func (graph *lgraph) fieldEnd(node *lnode, field string, next Vector) Vector {
 	return Vector{node.Center.X + d.X, y}
 }
 
+// fieldSide returns the side of a node that the compass point of an end
+// at a field pins it to: north for the corners north, south for those
+// south, and CompassAuto for none
+func fieldSide(port Compass) Compass {
+	switch port {
+	case North, NorthEast, NorthWest:
+		return North
+	case South, SouthEast, SouthWest:
+		return South
+	case West, East:
+		return port
+	}
+	return CompassAuto
+}
+
 // fieldPorts tells ordering where the edges at fields end along their
 // nodes, see hier.Graph.Ports, so that the nodes they lead to go in the
 // order of the fields
 func (c *hierComponent) fieldPorts() {
 	// along, the part of the width of node across from field
-	along := func(node *lnode, field string) float32 {
+	along := func(node *lnode, field string, port Compass) float32 {
+		switch fieldSide(port) {
+		case West:
+			return -0.5
+		case East:
+			return 0.5
+		}
 		d, ok := c.graphdef.fieldOffset(node, field)
 		if !ok || node.Radius.X <= 0 {
 			return 0
@@ -95,7 +127,7 @@ func (c *hierComponent) fieldPorts() {
 		if e == nil || e.Flat {
 			continue
 		}
-		atTop, atBottom := along(edge.From, edge.FromField), along(edge.To, edge.ToField)
+		atTop, atBottom := along(edge.From, edge.FromField, edge.FromPort), along(edge.To, edge.ToField, edge.ToPort)
 		if reversed {
 			atTop, atBottom = atBottom, atTop
 		}
@@ -208,4 +240,24 @@ func slideFieldEnd(l *Layout, e int, path Path, node *Node, field string, track,
 func layoutRecord(graph *Graph, node *Node, box NodeBox) *draw.Record {
 	return draw.LayoutRecord(box.Label, graph.RankDir.Sideways(), float64(box.Size.X), float64(box.Size.Y),
 		float64(graph.LineHeight), float64(box.FontSize), graph.lineWidth(node.FontName, box.FontSize))
+}
+
+// sidePull returns which way down the ranks the sides that the ends of
+// the edge are pinned to lead it, in the frame: 1 or 2 for down, a start
+// at the bottom or an end at the top, -1 or -2 for up, 0 for either
+func (edge *ledge) sidePull() int {
+	pull := 0
+	switch fieldSide(edge.FromPort) {
+	case South:
+		pull++
+	case North:
+		pull--
+	}
+	switch fieldSide(edge.ToPort) {
+	case North:
+		pull++
+	case South:
+		pull--
+	}
+	return pull
 }

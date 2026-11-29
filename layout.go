@@ -528,6 +528,24 @@ func (c *hierComponent) build() {
 		c.graph.SetMinLen(from, to, max(int32(edge.MinLen), c.graph.MinLen(from, to)))
 	}
 
+	// edges whose ends are pinned to the sides facing back up the ranks
+	// run up them, see sidePull
+	pull := map[[2]hier.ID]int{}
+	for _, edge := range c.graphdef.Edges {
+		if p := edge.sidePull(); p != 0 && !edge.loop() {
+			from, to := c.hends(edge)
+			pull[[2]hier.ID{from.ID, to.ID}] += p
+		}
+	}
+	for pair, p := range pull {
+		if p < 0 {
+			if c.graph.Backward == nil {
+				c.graph.Backward = map[[2]hier.ID]bool{}
+			}
+			c.graph.Backward[pair] = true
+		}
+	}
+
 	for _, nodedef := range c.graphdef.MinRank {
 		c.graph.MinRank.Append(c.hnode(nodedef))
 	}
@@ -1003,63 +1021,90 @@ func (c *hierComponent) position() {
 		// a row or column for the run of an edge along a rank, and one for
 		// its arrowhead, beyond the padding of the nodes
 		c.graph.FlatGap = float32(2 * c.graphdef.cell().X)
-		// ends at ports on the sides along the rank turn beside the node:
-		// a row or column each, and one more beside the next node. Ends
-		// on the top or bottom facing away from the other end go around
-		// the node, on a side positioning decides, see aroundNode.
-		ends := map[hier.ID][2]int{}
-		for _, edge := range c.graphdef.Edges {
-			if edge.loop() {
-				continue // loops have room of their own, see loopShift
-			}
-			from, to := c.hnode(edge.From).Rank, c.hnode(edge.To).Rank
-			for _, end := range []struct {
-				node  *lnode
-				port  Compass
-				ahead int // how the other end's rank lies from this one's
-			}{{edge.From, edge.FromPort, to - from}, {edge.To, edge.ToPort, from - to}} {
-				id := c.nodes[end.node]
-				e := ends[id]
-				switch end.port {
-				case West:
-					e[0]++
-				case East:
-					e[1]++
-				case North, NorthEast, NorthWest:
-					if end.ahead > 0 {
-						e[0]++
-						e[1]++
-					}
-				case South, SouthEast, SouthWest:
-					if end.ahead < 0 {
-						e[0]++
-						e[1]++
-					}
-				}
-				ends[id] = e
-			}
-		}
-
-		cell := float32(c.graphdef.cell().X)
-		for id, e := range ends {
-			room := [2]float32{}
-			for side, n := range e {
-				if n > 0 {
-					room[side] = float32(n+1) * cell
-				}
-			}
-			if room != [2]float32{} {
-				if c.graph.Room == nil {
-					c.graph.Room = map[hier.ID][2]float32{}
-				}
-				c.graph.Room[id] = room
-			}
-		}
+	}
+	if c.graphdef.Splines == SplinesOrtho || c.graphdef.ForText {
+		c.reserveSides()
 	}
 	hier.Position(c.graph, c.graphdef.Splines != SplinesOrtho, c.graphdef.MergeEdges, c.align)
 	c.clearClusterLabels()
 	if c.graphdef.Splines != SplinesOrtho && !c.graphdef.ForText {
 		c.steepenRanks()
+	}
+}
+
+// reserveSides keeps nodes with ends at ports on the sides along the rank
+// further from their neighbors, for the tracks the ends step out on: a
+// row or column each in text and one more beside the next node, a track
+// each otherwise, see stepOut. Ends on the top or bottom facing away from
+// the other end go around the node, on a side positioning decides, see
+// aroundNode, so they take a track on both.
+func (c *hierComponent) reserveSides() {
+	type pin struct {
+		node  *lnode
+		field string
+		port  Compass
+	}
+	ends := map[hier.ID][2]int{}
+	seen := map[pin]bool{}
+	for _, edge := range c.graphdef.Edges {
+		if edge.loop() {
+			continue // loops have room of their own, see loopShift
+		}
+		from, to := c.hnode(edge.From).Rank, c.hnode(edge.To).Rank
+		for _, end := range []struct {
+			node  *lnode
+			field string
+			port  Compass
+			ahead int // how the other end's rank lies from this one's
+		}{{edge.From, edge.FromField, edge.FromPort, to - from}, {edge.To, edge.ToField, edge.ToPort, from - to}} {
+			// outside text the ends at a pin share a track
+			if k := (pin{end.node, end.field, end.port}); !c.graphdef.ForText {
+				if seen[k] {
+					continue
+				}
+				seen[k] = true
+			}
+			id := c.nodes[end.node]
+			e := ends[id]
+			switch end.port {
+			case West:
+				e[0]++
+			case East:
+				e[1]++
+			case North, NorthEast, NorthWest:
+				if end.ahead > 0 {
+					e[0]++
+					e[1]++
+				}
+			case South, SouthEast, SouthWest:
+				if end.ahead < 0 {
+					e[0]++
+					e[1]++
+				}
+			}
+			ends[id] = e
+		}
+	}
+
+	for id, e := range ends {
+		room := [2]float32{}
+		for side, n := range e {
+			switch {
+			case n == 0:
+			case c.graphdef.ForText:
+				room[side] = float32(n+1) * float32(c.graphdef.cell().X)
+			default:
+				// the tracks past the node padding, which the first
+				// takes, and the run around the node, see aroundNode
+				room[side] = float32(Length(n) * c.graphdef.trackSpace())
+			}
+		}
+		if room != [2]float32{} {
+			if c.graph.Room == nil {
+				c.graph.Room = map[hier.ID][2]float32{}
+			}
+			c.graph.Room[id] = room
+		}
 	}
 }
 
@@ -1580,10 +1625,10 @@ func (c *hierComponent) assignPaths(edgePaths map[*hier.Edge]Path, byRank [][]*l
 			path[len(path)-1] = edge.To.CompassPoint(edge.ToPort)
 		}
 		if edge.FromField != "" {
-			path[0] = c.graphdef.fieldEnd(edge.From, edge.FromField, path[1])
+			path[0] = c.graphdef.fieldEnd(edge.From, edge.FromField, edge.FromPort, path[1])
 		}
 		if edge.ToField != "" {
-			path[len(path)-1] = c.graphdef.fieldEnd(edge.To, edge.ToField, path[len(path)-2])
+			path[len(path)-1] = c.graphdef.fieldEnd(edge.To, edge.ToField, edge.ToPort, path[len(path)-2])
 		}
 		if c.graphdef.Splines != SplinesOrtho && !edge.flat {
 			// around nodes once the ends are final, ports and fields
