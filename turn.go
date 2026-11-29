@@ -118,8 +118,9 @@ func (graph *lgraph) turn(orient map[*Node]Orientation, free bool) {
 // when facing it and 2 when facing away. A node of two ports with edges
 // at one of them alone, a part whose other end is not drawn, hangs from
 // that one: it goes on the top, or else the bottom, as a part hangs
-// below the line it is on in a schematic. The first orientation allowed
-// wins a tie.
+// below the line it is on in a schematic, but for a net of two pins, see
+// Edge.Net, which is no line to hang across. The first orientation
+// allowed wins a tie.
 func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hanging map[*Node]bool) {
 	ends := map[*Node][]turnEnd{}
 	for i, edge := range l.Graph.Edges {
@@ -138,10 +139,27 @@ func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hangi
 		ends[edge.To] = append(ends[edge.To], turnEnd{toPort, edge.ToField, path[0]})
 	}
 
+	// the pins of the wire of each port, see portSets
+	sets := portSets{}
+	all := map[port]bool{}
+	for _, edge := range l.Graph.Edges {
+		if netEdge(edge) {
+			sets.join(edge)
+			all[port{edge.From, edge.FromField}], all[port{edge.To, edge.ToField}] = true, true
+		}
+	}
+	pins := map[port]int{}
+	for p := range all {
+		pins[sets.root(p)]++
+	}
+
 	orient, hanging = map[*Node]Orientation{}, map[*Node]bool{}
 	for _, node := range turnable {
 		center := l.Node(node).Center
 		hangs := hangingPort(l.Graph, node, ends[node])
+		if n := pins[sets.root(port{node, hangs})]; hangs != "" && n > 0 && n < 3 {
+			hangs = "" // nothing to hang across but the wire to it
+		}
 		hanging[node] = hangs != ""
 		best, bestCost := Upright, math.Inf(1)
 		for _, o := range node.Turns.Orientations() {

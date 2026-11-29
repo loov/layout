@@ -83,3 +83,24 @@ func TestTurnTwoPinParts(t *testing.T) {
 		t.Errorf("%v\n%v", diag, diag.Details)
 	}
 }
+
+// TestTurnTwoPinNet lays a part at the end of a net of two pins along the
+// wire to it rather than hanging it, as there is no line to hang across
+func TestTurnTwoPinNet(t *testing.T) {
+	g := layout.NewDigraph()
+	g.RankDir = layout.LeftToRight
+	g.Splines = layout.SplinesOrtho
+	c := g.Node("c")
+	c.Shape, c.Label, c.Turns = layout.Record, "{<p1> |c|<p2> }", layout.TurnQuarter|layout.TurnHalf
+	e := layout.NewEdge(g.Node("a"), c)
+	e.ToField, e.ToPort, e.Net = "p1", layout.West, "n"
+	g.AddEdge(e)
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	box, path := l.Node(c), l.Edge(e).Path
+	if len(path) != 2 || box.Size.X <= box.Size.Y {
+		t.Errorf("c is %v turned %v with the wire %v, want lying along it", box.Size, box.Orientation, path)
+	}
+}
