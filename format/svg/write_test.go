@@ -182,3 +182,27 @@ func TestRoundedPathCorner(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestWires draws the edges of a net without markers as its wire, each
+// line once
+func TestWires(t *testing.T) {
+	g := layout.NewDigraph()
+	g.Splines = layout.SplinesOrtho
+	s := g.Node("s")
+	for _, to := range []string{"a", "b", "c"} {
+		e := layout.NewEdge(s, g.Node(to))
+		e.Net, e.ArrowHead = "n", layout.ArrowNone
+		g.AddEdge(e)
+	}
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Write(&out, l); err != nil {
+		t.Fatal(err)
+	}
+	if wires, paths := strings.Count(out.String(), "class='edge wire'"), strings.Count(out.String(), "<path class="); wires != 1 || paths != 1 {
+		t.Errorf("%d wires in %d paths, want one:\n%s", wires, paths, out.String())
+	}
+}

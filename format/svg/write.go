@@ -343,6 +343,26 @@ func Write(w io.Writer, l *layout.Layout) error {
 		}
 	}
 
+	// the edges of nets without markers draw as their wires, each line
+	// once, in the style of the first such edge of the net
+	asWire := func(edge *layout.Edge) bool {
+		return edge.Net != "" && !edge.Invisible && !edge.HeadMarker().Drawn() && !edge.ArrowTail.Drawn()
+	}
+	for _, w := range l.Wires {
+		i := slices.IndexFunc(graph.Edges, func(edge *layout.Edge) bool { return edge.Net == w.Net && asWire(edge) })
+		if i < 0 {
+			continue
+		}
+		edge := graph.Edges[i]
+		svg.write("<path class='edge wire' stroke='%v'", dkcolor(edge.LineColor))
+		svg.writeStroke(edge.LineWidth, edge.LineStyle)
+		var d strings.Builder
+		for _, s := range w.Segments {
+			d.WriteString("M" + vec(s[0].X, s[0].Y) + "L" + vec(s[1].X, s[1].Y))
+		}
+		svg.write(" d='%v'><title>%v</title></path>", d.String(), escapeString(w.Net))
+	}
+
 	for i, edge := range graph.Edges {
 		if edge.Invisible {
 			continue
@@ -350,6 +370,15 @@ func Write(w io.Writer, l *layout.Layout) error {
 		path := l.Edges[i]
 		if len(path.Path) == 0 {
 			// TODO: log invalid path
+			continue
+		}
+
+		if asWire(edge) {
+			for _, label := range path.Labels(edge) {
+				if label.Text != "" {
+					svg.writeLabel(graph, label.Text, label.Center, label.Size.Scale(0.5), path.FontSize, edge.FontName, edge.FontColor)
+				}
+			}
 			continue
 		}
 
