@@ -411,6 +411,7 @@ type hierComponent struct {
 	flatBelow map[*lnode]Length       // room below a node for the labels of edges along its rank
 	flatLead  map[[2]hier.ID]bool     // the way edges along a rank to feedback loops lead, see placeFeedback
 	bands     []feedbackBand          // the feedback loops, see placeFeedback
+	hangs     [][2]*hier.Node         // parts that hang beside a node, see hangBeside
 	align     hier.Align
 
 	// buffers that route fills again on every call, see route
@@ -614,6 +615,59 @@ func (c *hierComponent) build() {
 		}
 		c.graph.SameRank = append(c.graph.SameRank, members)
 	}
+	c.hangBeside()
+}
+
+// hangBeside puts a part that hangs from a net, see hangingPort, on the
+// rank of the node that doesn't turn that its edge comes from, when that
+// node leads the net on to a pin of another that doesn't turn: the part
+// hangs off the wire between them, as a pull-up off the line from a net
+// label to a chip, rather than a rank past the label, among the wires
+// that leave the chip
+func (c *hierComponent) hangBeside() {
+	leads := map[*lnode]map[string]bool{}
+	ends := map[*lnode][]turnEnd{}
+	for _, edge := range c.graphdef.Edges {
+		if edge.loop() {
+			continue
+		}
+		ends[edge.From] = append(ends[edge.From], turnEnd{field: edge.FromField})
+		ends[edge.To] = append(ends[edge.To], turnEnd{field: edge.ToField})
+		if netEdge(&edge.Edge) && edge.To.Turns == 0 && edge.ToField != "" {
+			if leads[edge.From] == nil {
+				leads[edge.From] = map[string]bool{}
+			}
+			leads[edge.From][edge.Net] = true
+		}
+	}
+	for _, edge := range c.graphdef.Edges {
+		if !netEdge(&edge.Edge) || edge.From.Turns != 0 || edge.To.Turns == 0 || !leads[edge.From][edge.Net] {
+			continue
+		}
+		if hangingPort(&c.graphdef.Graph, edge.To.def, ends[edge.To]) == "" {
+			continue
+		}
+		hub, part := c.hnode(edge.From), c.hnode(edge.To)
+		c.graph.SameRank = append(c.graph.SameRank, hier.Nodes{hub, part})
+		c.hangs = append(c.hangs, [2]*hier.Node{hub, part})
+	}
+}
+
+// hangNext puts each part that hangs beside a node, see hangBeside, next
+// after it along their rank, below it in a schematic: the part has no
+// other edges, so that crosses nothing
+func (c *hierComponent) hangNext() {
+	for _, h := range c.hangs {
+		hub, part := h[0], h[1]
+		layer := c.graph.ByRank[hub.Rank]
+		layer = slices.Delete(layer, part.Pos, part.Pos+1)
+		at := slices.Index(layer, hub) + 1
+		layer = slices.Insert(layer, at, part)
+		c.graph.ByRank[hub.Rank] = layer
+		for i, node := range layer {
+			node.Pos = i
+		}
+	}
 }
 
 // rank removes cycles, assigns nodes to ranks and adds virtual nodes
@@ -729,6 +783,7 @@ func (c *hierComponent) addClusters() {
 func (c *hierComponent) order() {
 	c.graph.ShiftClusters = c.graphdef.Splines != SplinesOrtho
 	hier.OrderRanksN(c.graph, c.opts.OrderIterations, c.opts.OrderGroups)
+	c.hangNext()
 
 	// the middle virtual node of every labeled edge carries its labels
 	for _, edge := range c.graphdef.Edges {

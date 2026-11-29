@@ -20,7 +20,7 @@ func TestSchematics(t *testing.T) {
 		crossings int
 		score     int
 	}{
-		{"adc", 7, 110},
+		{"adc", 0, 35},
 		{"pre", 4, 43},
 		{"amp", 0, 10},
 	} {
@@ -87,5 +87,30 @@ func TestFreeRanks(t *testing.T) {
 	if fdiag.NodeOverlaps > 0 || fdiag.EdgeThroughNode > 0 || fdiag.EdgeCrossings > tdiag.EdgeCrossings || fdiag.EdgeLength >= tdiag.EdgeLength ||
 		fdiag.BackEdges > 0 || fdiag.Score() > tdiag.Score() {
 		t.Errorf("free %v\ntied %v", fdiag, tdiag)
+	}
+}
+
+// TestHangBeside hangs the pull-ups of adc, R21 and R18, below the labels
+// of SDA and SCL, before U2, off the wires from the labels to its pins,
+// rather than past the wires that leave U2 there to C13 and C16
+func TestHangBeside(t *testing.T) {
+	graphs, err := dot.ParseFile(filepath.Join("testdata", "schematic", "adc.gv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := graphs[0]
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := l.Node(g.NodeByID["U2"])
+	for _, pair := range [][2]string{{"x_SDA", "R21"}, {"x_SCL", "R18"}} {
+		label, part := l.Node(g.NodeByID[pair[0]]), l.Node(g.NodeByID[pair[1]])
+		if part.Right() >= u.Left() || part.Top() < label.Bottom() {
+			t.Errorf("%s at %v is not below %s at %v, before U2 at %v", pair[1], part.Center, pair[0], label.Center, u.Center)
+		}
+	}
+	if d := layout.Diagnose(l); d.EdgeCrossings > 0 {
+		t.Errorf("%v", d)
 	}
 }
