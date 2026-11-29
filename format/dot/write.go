@@ -81,6 +81,11 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 		if node.Peripheries > 1 {
 			attrs = append(attrs, fmt.Sprintf("peripheries=%d", node.Peripheries))
 		}
+		if box.Orientation != layout.Upright {
+			// not Graphviz's: how layout turned the node, see
+			// layout.NodeBox.Orientation
+			attrs = append(attrs, "turned="+quote(box.Orientation.String()))
+		}
 		if node.FillColor != nil {
 			attrs = append(attrs, "fillcolor="+colorID(node.FillColor))
 		}

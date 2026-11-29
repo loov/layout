@@ -42,6 +42,8 @@ type lnode struct {
 	// pad is the padding layout added to Radius, for extra peripheries
 	// and packed edge ends
 	pad Vector
+	// orient is how the node is turned, see Node.Turns
+	orient Orientation
 }
 
 // reserveHalfHeight grows the node to a half height of at least h, as
@@ -228,6 +230,8 @@ func (graph *lgraph) result() *Layout {
 			Shape:    n.Shape,
 			FontSize: n.FontSize,
 			Label:    n.DefaultLabel(),
+
+			Orientation: n.orient,
 		})
 	}
 
@@ -261,6 +265,7 @@ func (l *Layout) work() *lgraph {
 		n.Radius = box.Size.Scale(0.5)
 		n.Shape = box.Shape
 		n.FontSize = box.FontSize
+		n.orient = box.Orientation
 	}
 
 	for i, e := range g.Edges {

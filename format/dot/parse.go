@@ -11,7 +11,10 @@
 //     style (filled, invis)
 //   - node: label, shape, style, color, pencolor, fillcolor, fontcolor,
 //     fontname, fontsize, penwidth, width, height, fixedsize,
-//     peripheries, image, tooltip, pos
+//     peripheries, image, tooltip, pos, and turns, which is not
+//     Graphviz's: the ways layout may turn the node, see
+//     layout.Node.Turns, as "90", "180", "mirror" or "all", or several
+//     of them apart by commas
 //   - edge: label, style, color, pencolor, fontcolor, fontname, fontsize,
 //     penwidth, weight, minlen, dir, arrowhead, arrowtail, headport,
 //     tailport, tooltip, pos, lp
@@ -662,6 +665,26 @@ func vertexPort(v ast.Vertex) (string, layout.Compass) {
 	return parsePort(strings.TrimPrefix(port, ":"))
 }
 
+// parseTurns reads the turns a node allows, see layout.Node.Turns, as a
+// list of 90, 180 and mirror, or all of them, apart by commas or spaces;
+// 270 is 90
+func parseTurns(s string) layout.Turns {
+	var turns layout.Turns
+	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' }) {
+		switch strings.ToLower(f) {
+		case "90", "270":
+			turns |= layout.TurnQuarter
+		case "180":
+			turns |= layout.TurnHalf
+		case "mirror":
+			turns |= layout.TurnMirror
+		case "all", "true":
+			turns |= layout.TurnQuarter | layout.TurnHalf | layout.TurnMirror
+		}
+	}
+	return turns
+}
+
 // parsePort reads a port such as "f1", "f1:s" or "n" as the field of a
 // record and the compass point it names. A name alone that is a compass
 // point is both, until the node shows which, see resolvePorts.
@@ -732,6 +755,8 @@ func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlin
 			setLineStyle(&node.LineStyle, attr.Val)
 		case "fixedsize":
 			node.FixedSize = attr.Val == "true" || attr.Val == "shape"
+		case "turns":
+			node.Turns = parseTurns(attr.Val)
 		case "peripheries":
 			if n, err := strconv.Atoi(attr.Val); err == nil {
 				node.Peripheries = n

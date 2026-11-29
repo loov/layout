@@ -1,6 +1,9 @@
 package draw
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Record is a field of a record shaped node: either text or a row/column
 // of sub-fields. The bounds X0, Y0 to X1, Y1 are relative to the node's
@@ -119,20 +122,73 @@ func (rec *Record) Field(port string) *Record {
 	return nil
 }
 
-// LayoutRecord parses a record label, see ParseRecord, and computes the field boxes for a
-// node of the given size. Fields get their natural size, with any extra
-// room shared equally. The text is measured as by TextSize.
-func LayoutRecord(label string, vertical bool, width, height, lineHeight, fontSize float64, lineWidth func(line string) float64) *Record {
-	rec := ParseRecord(label, vertical)
+// Turn is how a node is turned: clockwise by its low two bits of quarter
+// turns, after mirroring left to right when TurnMirrored is set. The
+// encoding is that of layout.Orientation.
+type Turn uint8
+
+// TurnMirrored is the bit of a Turn that mirrors left to right.
+const TurnMirrored Turn = 4
+
+// Axes returns where the x and the y axis of a turned node point in the
+// drawing, as steps of one along x or y.
+func (t Turn) Axes() (x, y [2]int) {
+	x, y = [2]int{1, 0}, [2]int{0, 1}
+	if t&TurnMirrored != 0 {
+		x[0] = -1
+	}
+	for range t & 3 {
+		// a quarter turn clockwise, with y down
+		x, y = [2]int{-x[1], x[0]}, [2]int{-y[1], y[0]}
+	}
+	return x, y
+}
+
+// Turn restacks the fields of rec as the record turned by t is drawn:
+// each row or column of fields runs along where its axis points, the
+// other way round when it points left or up. The text in the fields
+// stays upright.
+func (rec *Record) Turn(t Turn) *Record {
+	if t == 0 {
+		return rec
+	}
+	ax, ay := t.Axes()
+	var walk func(r *Record)
+	walk = func(r *Record) {
+		if r.Leaf() {
+			return
+		}
+		d := ax
+		if r.Vertical {
+			d = ay
+		}
+		r.Vertical = d[1] != 0
+		if d[0]+d[1] < 0 {
+			slices.Reverse(r.Fields)
+		}
+		for _, f := range r.Fields {
+			walk(f)
+		}
+	}
+	walk(rec)
+	return rec
+}
+
+// LayoutRecord parses a record label, see ParseRecord, turned by turn,
+// and computes the field boxes for a node of the given size. Fields get
+// their natural size, with any extra room shared equally. The text is
+// measured as by TextSize.
+func LayoutRecord(label string, vertical bool, turn Turn, width, height, lineHeight, fontSize float64, lineWidth func(line string) float64) *Record {
+	rec := ParseRecord(label, vertical).Turn(turn)
 	measureRecord(rec, lineHeight, fontSize, lineWidth)
 	placeRecord(rec, 0, 0, width, height)
 	return rec
 }
 
-// RecordSize returns the natural size of a record label, measuring the
-// text as by TextSize.
-func RecordSize(label string, vertical bool, lineHeight, fontSize float64, lineWidth func(line string) float64) (w, h float64) {
-	return measureRecord(ParseRecord(label, vertical), lineHeight, fontSize, lineWidth)
+// RecordSize returns the natural size of a record label turned by turn,
+// measuring the text as by TextSize.
+func RecordSize(label string, vertical bool, turn Turn, lineHeight, fontSize float64, lineWidth func(line string) float64) (w, h float64) {
+	return measureRecord(ParseRecord(label, vertical).Turn(turn), lineHeight, fontSize, lineWidth)
 }
 
 // measureRecord computes the natural size of each field, storing it in

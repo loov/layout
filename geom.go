@@ -3,6 +3,8 @@ package layout
 import (
 	"math"
 	"strconv"
+
+	"github.com/loov/layout/internal/draw"
 )
 
 // Shape is the outline drawn for a node.
@@ -116,6 +118,92 @@ const (
 	NorthWest   Compass = "nw"
 	Center      Compass = "c"
 )
+
+// Orientation is how a node is turned, see Node.Turns: clockwise by a
+// number of quarter turns, after mirroring left to right when Mirrored
+// is set, such as Mirrored|Turned90. The zero value is upright.
+type Orientation uint8
+
+// Orientations; Mirrored combines with the others.
+const (
+	Upright   Orientation = 0
+	Turned90  Orientation = 1
+	Turned180 Orientation = 2
+	Turned270 Orientation = 3
+	Mirrored  Orientation = 4
+)
+
+// Quarters returns the number of quarter turns clockwise.
+func (o Orientation) Quarters() int { return int(o & 3) }
+
+// IsMirrored reports whether the node is mirrored left to right before
+// it is turned.
+func (o Orientation) IsMirrored() bool { return o&Mirrored != 0 }
+
+// Degrees returns how far the node turns clockwise, in degrees.
+func (o Orientation) Degrees() int { return 90 * o.Quarters() }
+
+// String returns the orientation as "0", "90", "180" or "270", with an
+// "m" in front when mirrored.
+func (o Orientation) String() string {
+	s := strconv.Itoa(o.Degrees())
+	if o.IsMirrored() {
+		s = "m" + s
+	}
+	return s
+}
+
+// Turn returns where the compass point c of an upright node is on the
+// node turned by o; CompassAuto and Center stay.
+func (o Orientation) Turn(c Compass) Compass {
+	d, ok := compassDirs[c]
+	if !ok || o == Upright {
+		return c
+	}
+	ax, ay := draw.Turn(o).Axes()
+	v := [2]int{d[0]*ax[0] + d[1]*ay[0], d[0]*ax[1] + d[1]*ay[1]}
+	for c, d := range compassDirs {
+		if d == v {
+			return c
+		}
+	}
+	return c
+}
+
+// compassDirs are the directions of the compass points, y down
+var compassDirs = map[Compass][2]int{
+	North: {0, -1}, NorthEast: {1, -1}, East: {1, 0}, SouthEast: {1, 1},
+	South: {0, 1}, SouthWest: {-1, 1}, West: {-1, 0}, NorthWest: {-1, -1},
+}
+
+// Turns are the ways a node may be turned, see Node.Turns.
+type Turns uint8
+
+const (
+	// TurnQuarter allows a quarter turn either way, 90 or 270 degrees.
+	TurnQuarter Turns = 1 << iota
+	// TurnHalf allows a half turn, 180 degrees.
+	TurnHalf
+	// TurnMirror allows mirroring left to right.
+	TurnMirror
+)
+
+// Orientations returns the orientations turns allow, Upright first.
+func (turns Turns) Orientations() []Orientation {
+	var out []Orientation
+	for _, mirror := range []Orientation{Upright, Mirrored} {
+		if mirror == Mirrored && turns&TurnMirror == 0 {
+			continue
+		}
+		for q := range Orientation(4) {
+			if q%2 == 1 && turns&TurnQuarter == 0 || q == 2 && turns&TurnHalf == 0 {
+				continue
+			}
+			out = append(out, mirror|q)
+		}
+	}
+	return out
+}
 
 // Arrow is the marker drawn at an edge end.
 type Arrow string

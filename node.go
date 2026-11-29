@@ -38,6 +38,14 @@ type Node struct {
 	// Invisible keeps the node in the layout but leaves it out of the
 	// drawing, like Graphviz style=invis.
 	Invisible bool
+	// Turns lets hierarchical layout turn the node, as the symbol of a
+	// part in a schematic turns: by the orientation, of those it allows,
+	// whose ports lead to the other ends with the fewest crossings and
+	// bends. The node is drawn as given when zero. Its ports turn with
+	// it, the compass points of edges at it and of their fields alike; a
+	// record restacks its fields as turned, with the text upright, and
+	// MinSize turns too. Layout.Nodes tells the orientation chosen.
+	Turns Turns
 
 	// Pos pins the center of the node. When every node of the graph has
 	// a Pos, layout keeps them and only routes the edges that have no

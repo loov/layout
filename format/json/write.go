@@ -37,6 +37,10 @@ type Node struct {
 	Y      float64 `json:"y"`
 	Width  float64 `json:"width"`
 	Height float64 `json:"height"`
+	// Turned is how layout turned the node, see layout.Node.Turns: the
+	// degrees clockwise, "90", "180" or "270", after mirroring left to
+	// right when it starts with "m"; empty when upright
+	Turned string `json:"turned,omitempty"`
 
 	Invisible bool `json:"invisible,omitempty"`
 }
@@ -95,6 +99,9 @@ func Convert(l *layout.Layout) Graph {
 			Width: float64(box.Size.X), Height: float64(box.Size.Y),
 			Invisible: node.Invisible,
 		})
+		if box.Orientation != layout.Upright {
+			out.Nodes[len(out.Nodes)-1].Turned = box.Orientation.String()
+		}
 	}
 
 	for i, edge := range graph.Edges {

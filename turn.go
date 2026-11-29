@@ -1,0 +1,204 @@
+package layout
+
+import (
+	"maps"
+	"math"
+
+	"github.com/loov/layout/internal/draw"
+)
+
+// turnRounds is how many times turnNodes turns the nodes again from where
+// the last layout put the other ends
+const turnRounds = 4
+
+// turnSweeps is how many times at most turnNodes tries every other
+// orientation of every node
+const turnSweeps = 3
+
+// turnNodes lays out a graph with nodes that may turn, see Node.Turns, in
+// the orientations that lead the ports to the other ends with the fewest
+// crossings and bends: from a layout with their ports free, it turns
+// every node so that its ports face where their other ends are, see
+// pickTurns, lays the graph out again, and repeats from there while the
+// orientations change. Facing where the other ends are now misses how
+// the ranks would follow a turned node, so then every node tries its
+// other orientations, and keeps one where Diagnose scores the layout
+// better, in sweeps while that helps; nodes that hang from a port keep
+// theirs, which follows how
+// schematics are drawn rather than the score. It returns the layout that
+// scores best, nil when no node may turn.
+func turnNodes(graph *Graph, opts Options) *Layout {
+	var turnable []*Node
+	for _, node := range graph.Nodes {
+		if len(node.Turns.Orientations()) > 1 {
+			turnable = append(turnable, node)
+		}
+	}
+	if len(turnable) == 0 || pinned(graph) {
+		return nil
+	}
+
+	var best *Layout
+	bestScore := math.MaxInt
+	var bestOrient map[*Node]Orientation
+	try := func(o map[*Node]Orientation) *Layout {
+		l := layoutTurned(graph, opts, o, false)
+		if score := Diagnose(l).Score(); score < bestScore {
+			best, bestScore, bestOrient = l, score, o
+		}
+		return l
+	}
+
+	l := layoutTurned(graph, opts, nil, true)
+	var orient map[*Node]Orientation
+	var hanging map[*Node]bool
+	for range turnRounds {
+		next, hangs := pickTurns(l, turnable)
+		if orient != nil && maps.Equal(next, orient) {
+			break
+		}
+		orient, hanging = next, hangs
+		l = try(orient)
+	}
+
+	// a layout for every other orientation of every node, in sweeps
+	// while one helps; a few at a time, or those near crossings, if large
+	// graphs make this slow
+	for range turnSweeps {
+		improved := false
+		for _, node := range turnable {
+			if hanging[node] {
+				continue
+			}
+			for _, o := range node.Turns.Orientations() {
+				if o == bestOrient[node] {
+					continue
+				}
+				trial := maps.Clone(bestOrient)
+				trial[node] = o
+				before := best
+				try(trial)
+				improved = improved || best != before
+			}
+		}
+		if !improved {
+			break
+		}
+	}
+	return best
+}
+
+// turn turns the nodes as orient says: their records restack, see
+// assignDefaults, their ports turn, see hierarchical, and their minimum
+// size turns here; free leaves the ports of the nodes that may turn free
+func (graph *lgraph) turn(orient map[*Node]Orientation, free bool) {
+	for _, node := range graph.Nodes {
+		node.orient = orient[node.def]
+		if node.orient.Quarters()%2 == 1 {
+			node.Radius.X, node.Radius.Y = node.Radius.Y, node.Radius.X
+		}
+	}
+	if !free {
+		return
+	}
+	for _, edge := range graph.Edges {
+		if edge.From.Turns != 0 {
+			edge.FromPort = CompassAuto
+		}
+		if edge.To.Turns != 0 {
+			edge.ToPort = CompassAuto
+		}
+	}
+}
+
+// pickTurns returns the orientation of each node in turnable, among those
+// it allows, whose ports face the other ends of their edges in l best,
+// and the nodes that hang from a port: an end costs 1 - cos of the
+// angle between the way its port faces and the way to the other end, 0
+// when facing it and 2 when facing away. A node of two ports with edges
+// at one of them alone, a part whose other end is not drawn, hangs from
+// that one: it goes on the top, or else the bottom, as a part hangs
+// below the line it is on in a schematic. The first orientation allowed
+// wins a tie.
+func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hanging map[*Node]bool) {
+	ends := map[*Node][]turnEnd{}
+	for i, edge := range l.Graph.Edges {
+		path := l.Edges[i].Path
+		if edge.From == edge.To || len(path) < 2 {
+			continue
+		}
+		ends[edge.From] = append(ends[edge.From], turnEnd{edge.FromPort, edge.FromField, path[len(path)-1]})
+		ends[edge.To] = append(ends[edge.To], turnEnd{edge.ToPort, edge.ToField, path[0]})
+	}
+
+	orient, hanging = map[*Node]Orientation{}, map[*Node]bool{}
+	for _, node := range turnable {
+		center := l.Node(node).Center
+		hangs := hangingPort(l.Graph, node, ends[node])
+		hanging[node] = hangs != ""
+		best, bestCost := Upright, math.Inf(1)
+		for _, o := range node.Turns.Orientations() {
+			cost := 0.0
+			for _, e := range ends[node] {
+				d, ok := compassDirs[o.Turn(e.port)]
+				if !ok {
+					continue
+				}
+				to := e.far.Sub(center)
+				if to.IsZero() {
+					continue
+				}
+				face := Vector{Length(d[0]), Length(d[1])}.Unit()
+				cost += 1 - float64(face.Dot(to.Unit()))
+				switch {
+				case hangs == "" || e.field != hangs:
+				case d[1] == 0:
+					cost += 2
+				case d[1] > 0:
+					cost += 0.5
+				}
+			}
+			if cost < bestCost-1e-9 {
+				best, bestCost = o, cost
+			}
+		}
+		orient[node] = best
+	}
+	return orient, hanging
+}
+
+// turnEnd is an end of an edge at a node that may turn, see pickTurns
+type turnEnd struct {
+	port  Compass
+	field string
+	far   Vector // where the other end is
+}
+
+// hangingPort returns the field a record of two ports hangs from, the one
+// that all its ends are at, or "" when it has other ports or ends
+// elsewhere, see pickTurns
+func hangingPort(graph *Graph, node *Node, ends []turnEnd) string {
+	if node.Shape != Record || len(ends) == 0 {
+		return ""
+	}
+	var ports []string
+	var walk func(rec *draw.Record)
+	walk = func(rec *draw.Record) {
+		if rec.Port != "" {
+			ports = append(ports, rec.Port)
+		}
+		for _, f := range rec.Fields {
+			walk(f)
+		}
+	}
+	walk(draw.ParseRecord(node.DefaultLabel(), graph.RankDir.Sideways()))
+	if len(ports) != 2 {
+		return ""
+	}
+	for _, e := range ends {
+		if e.field != ends[0].field {
+			return ""
+		}
+	}
+	return ends[0].field
+}

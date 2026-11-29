@@ -330,6 +330,24 @@ func TestFieldSides(t *testing.T) {
 	}
 }
 
+func TestTurns(t *testing.T) {
+	graphs, err := ParseString(`digraph { node [turns=90]; a; b [turns="180, mirror"]; c [turns=all]; d [turns=""] }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := graphs[0]
+	for id, want := range map[string]layout.Turns{
+		"a": layout.TurnQuarter,
+		"b": layout.TurnHalf | layout.TurnMirror,
+		"c": layout.TurnQuarter | layout.TurnHalf | layout.TurnMirror,
+		"d": 0,
+	} {
+		if got := g.Node(id).Turns; got != want {
+			t.Errorf("%s turns %v, want %v", id, got, want)
+		}
+	}
+}
+
 func TestStrictGraphsMergeEdges(t *testing.T) {
 	for _, tc := range []struct {
 		src   string

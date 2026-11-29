@@ -50,3 +50,23 @@ func TestNegativePositions(t *testing.T) {
 		t.Fatalf("drawing does not contain the nodes:\n%s", buf.String())
 	}
 }
+
+func TestTurned(t *testing.T) {
+	graph := layout.NewDigraph()
+	graph.RankDir = layout.LeftToRight
+	c := graph.Node("c")
+	c.Shape, c.Label, c.Turns = layout.Record, "{<p1> |c|<p2> }", layout.TurnQuarter
+	e := graph.Edge("a", "c")
+	e.ToField, e.ToPort = "p1", layout.West
+	l, err := layout.Hierarchical(graph, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := l.Node(c).Orientation
+	if want == layout.Upright {
+		t.Fatal("c hanging from p1 is upright")
+	}
+	if got := Convert(l).Nodes[0].Turned; got != want.String() {
+		t.Errorf("turned %q, want %q", got, want)
+	}
+}

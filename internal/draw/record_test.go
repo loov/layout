@@ -1,6 +1,56 @@
 package draw
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+// TestRecordTurn restacks the fields of a turned record as drawn, with
+// the text upright
+func TestRecordTurn(t *testing.T) {
+	// fields in drawing order: rows left to right, columns top to bottom
+	show := func(rec *Record) string {
+		var walk func(r *Record) string
+		walk = func(r *Record) string {
+			if r.Leaf() {
+				return r.Text
+			}
+			var parts []string
+			for _, f := range r.Fields {
+				parts = append(parts, walk(f))
+			}
+			if r.Vertical {
+				return "(" + strings.Join(parts, "/") + ")"
+			}
+			return "[" + strings.Join(parts, " ") + "]"
+		}
+		return walk(rec)
+	}
+
+	for _, tc := range []struct {
+		turn Turn
+		want string
+	}{
+		{0, "[a (b/c) d]"},
+		{1, "(a/[c b]/d)"},
+		{2, "[d (c/b) a]"},
+		{3, "(d/[b c]/a)"},
+		{TurnMirrored, "[d (b/c) a]"},
+		{TurnMirrored | 1, "(d/[c b]/a)"},
+	} {
+		got := show(ParseRecord("a|{b|c}|d", false).Turn(tc.turn))
+		if got != tc.want {
+			t.Errorf("turn %d: %s, want %s", tc.turn, got, tc.want)
+		}
+	}
+
+	// a quarter turn makes a row tall: its size is the column's
+	w0, h0 := RecordSize("a|b|c", false, 0, 16, 14, nil)
+	w1, h1 := RecordSize("a|b|c", false, 1, 16, 14, nil)
+	if w1 >= w0 || h1 <= h0 {
+		t.Errorf("upright %vx%v, turned %vx%v", w0, h0, w1, h1)
+	}
+}
 
 func TestParseRecord(t *testing.T) {
 	rec := ParseRecord("<f0> left|<f1> mid\\nline|{top|bottom}", false)

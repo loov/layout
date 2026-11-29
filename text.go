@@ -58,7 +58,7 @@ func (graph *lgraph) prepareText() {
 		}
 		switch node.Shape {
 		case Record:
-			rows := draw.RecordRows(draw.ParseRecord(node.DefaultLabel(), graph.RankDir.Sideways()))
+			rows := draw.RecordRows(draw.ParseRecord(node.DefaultLabel(), graph.RankDir.Sideways()).Turn(draw.Turn(node.orient)))
 			node.Radius.Y = max(node.Radius.Y, graph.LineHeight*Length(rows+1)/2)
 			graph.reserveRecord(node, cellW)
 		case Diamond:
@@ -135,7 +135,7 @@ func (graph *lgraph) reserveRecord(node *lnode, cellW Length) {
 		}
 	}
 
-	walk(draw.LayoutRecord(node.DefaultLabel(), graph.RankDir.Sideways(), 2*float64(node.Radius.X), 2*float64(node.Radius.Y),
+	walk(draw.LayoutRecord(node.DefaultLabel(), graph.RankDir.Sideways(), draw.Turn(node.orient), 2*float64(node.Radius.X), 2*float64(node.Radius.Y),
 		float64(graph.LineHeight), float64(node.FontSize), graph.lineWidth(node.FontName, node.FontSize)), 1)
 	node.Radius.X += grow / 2
 }

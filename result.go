@@ -30,6 +30,9 @@ type NodeBox struct {
 	FontSize Length
 	// Label is the text drawn in the node, see Node.DefaultLabel.
 	Label string
+	// Orientation is how the node is turned, see Node.Turns; its Size
+	// and the fields of a record are as turned.
+	Orientation Orientation
 }
 
 // EdgePath is the computed path of an edge.

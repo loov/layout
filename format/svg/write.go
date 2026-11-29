@@ -182,7 +182,7 @@ func layoutRecord(graph *layout.Graph, node *layout.Node, box layout.NodeBox) *d
 		lineWidth = func(line string) float64 { return float64(graph.MeasureText(line, node.FontName, box.FontSize)) }
 	}
 	sideways := graph.RankDir.Sideways()
-	return draw.LayoutRecord(box.Label, sideways, float64(box.Size.X), float64(box.Size.Y), float64(graph.LineHeight), float64(box.FontSize), lineWidth)
+	return draw.LayoutRecord(box.Label, sideways, draw.Turn(box.Orientation), float64(box.Size.X), float64(box.Size.Y), float64(graph.LineHeight), float64(box.FontSize), lineWidth)
 }
 
 // writeRecord draws record fields: separators between sub-fields and

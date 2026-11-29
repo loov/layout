@@ -26,8 +26,19 @@ func Hierarchical(graph *Graph, opts Options) (*Layout, error) {
 	if err := graph.validate(); err != nil {
 		return nil, err
 	}
+	if l := turnNodes(graph, opts); l != nil {
+		return l, nil
+	}
+	return layoutTurned(graph, opts, nil, false), nil
+}
+
+// layoutTurned lays out a validated graph with its nodes turned as orient
+// says, see Node.Turns; free leaves the ports of the nodes that may turn
+// free, as turning them moves them all
+func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, free bool) *Layout {
 	work := newWorkGraph(graph)
 	work.ForText = opts.ForText
+	work.turn(orient, free)
 	hierarchical(work, opts)
 	work.placeEndLabels()
 	l := work.result()
@@ -41,7 +52,7 @@ func Hierarchical(graph *Graph, opts Options) (*Layout, error) {
 			slideFieldEnds(l, work.trackSpace())
 		}
 	}
-	return l, nil
+	return l
 }
 
 // Options tunes the hierarchical layout. The zero value gives the defaults.
@@ -145,11 +156,11 @@ func hierarchical(graphdef *lgraph, opts Options) {
 	// edges are updated in place below, an edge listed twice only once
 	edges := uniqueEdges(graphdef.Edges)
 
-	// Compass directions are physical directions, so map them into the
-	// rank frame the layout works in.
+	// Compass directions are physical directions, of the nodes as they
+	// are turned, so map them into the rank frame the layout works in.
 	for _, edge := range edges {
-		edge.FromPort = compassInRankFrame(edge.FromPort, graphdef.RankDir)
-		edge.ToPort = compassInRankFrame(edge.ToPort, graphdef.RankDir)
+		edge.FromPort = compassInRankFrame(edge.From.orient.Turn(edge.FromPort), graphdef.RankDir)
+		edge.ToPort = compassInRankFrame(edge.To.orient.Turn(edge.ToPort), graphdef.RankDir)
 	}
 
 	// lay out top to bottom in a transposed/flipped frame, then map back

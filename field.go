@@ -37,7 +37,7 @@ func (graph *lgraph) fieldOffset(node *lnode, field string) (Vector, bool) {
 	if side {
 		size.X, size.Y = size.Y, size.X
 	}
-	rec := draw.LayoutRecord(node.DefaultLabel(), side, float64(size.X), float64(size.Y),
+	rec := draw.LayoutRecord(node.DefaultLabel(), side, draw.Turn(node.orient), float64(size.X), float64(size.Y),
 		float64(graph.LineHeight), float64(node.FontSize), graph.lineWidth(node.FontName, node.FontSize))
 	f := rec.Field(field)
 	if f == nil {
@@ -238,7 +238,7 @@ func slideFieldEnd(l *Layout, e int, path Path, node *Node, field string, track,
 // layoutRecord lays out the fields of a record node as drawn, in the
 // frame of the drawing, as format/svg does
 func layoutRecord(graph *Graph, node *Node, box NodeBox) *draw.Record {
-	return draw.LayoutRecord(box.Label, graph.RankDir.Sideways(), float64(box.Size.X), float64(box.Size.Y),
+	return draw.LayoutRecord(box.Label, graph.RankDir.Sideways(), draw.Turn(box.Orientation), float64(box.Size.X), float64(box.Size.Y),
 		float64(graph.LineHeight), float64(box.FontSize), graph.lineWidth(node.FontName, box.FontSize))
 }
 
