@@ -96,9 +96,13 @@ func (graph *Graph) textRadius(text string, fontName string, fontSize Length) Ve
 }
 
 // lineWidth returns the width of one line of text measured with
-// graph.MeasureText, or nil to use the built-in approximation.
+// graph.MeasureText, by its columns in a monospaced font, see
+// draw.MonoLineWidth, or nil to use the built-in approximation.
 func (graph *Graph) lineWidth(fontName string, fontSize Length) func(line string) float64 {
 	if graph.MeasureText == nil {
+		if draw.IsMonospace(fontName) {
+			return func(line string) float64 { return draw.MonoLineWidth(line, float64(fontSize)) }
+		}
 		return nil
 	}
 	return func(line string) float64 { return float64(graph.MeasureText(line, fontName, fontSize)) }

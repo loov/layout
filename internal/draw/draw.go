@@ -74,6 +74,24 @@ func IsZeroWidth(r rune) bool {
 	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf) || 0xFE00 <= r && r <= 0xFE0F
 }
 
+// IsMonospace reports whether font names a monospaced font, by the
+// generic family or the common names
+func IsMonospace(font string) bool {
+	font = strings.ToLower(font)
+	for _, name := range []string{"mono", "courier", "consolas", "menlo", "fixed"} {
+		if strings.Contains(font, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// MonoLineWidth returns the width of one line of text in a monospaced
+// font: 0.6 em a column, see Columns, which most such fonts are
+func MonoLineWidth(line string, fontSize float64) float64 {
+	return float64(Columns(line)) * 0.6 * fontSize
+}
+
 // ApproxLineWidth estimates the width of one line of proportional text
 // from per-character width classes.
 func ApproxLineWidth(line string, fontSize float64) float64 {
