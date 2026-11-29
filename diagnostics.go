@@ -76,6 +76,11 @@ type Diagnostics struct {
 	// LabelOverlaps counts labels that intersect a node, an edge segment or
 	// another label.
 	LabelOverlaps int
+	// SplitEnds counts nodes on one wire alone, without ports, such as the
+	// label of a net, that their wire leaves on two or more sides: such a
+	// node marks the end of its wire, and one in the middle of it reads
+	// as two wires.
+	SplitEnds int
 
 	// Details names every counted finding, one per line.
 	Details []string
@@ -83,9 +88,9 @@ type Diagnostics struct {
 
 // String formats the diagnostics as one line of key=value pairs.
 func (diag Diagnostics) String() string {
-	return fmt.Sprintf("nodes=%d through=%d near=%d crossings=%d shallow=%d overlaps=%d parallel=%d ends=%d shafts=%d jagged=%d bends=%d corners=%d wavy=%d back=%d detours=%d labels=%d far=%d length=%.0f area=%.0f unbalance=%.0f score=%d",
+	return fmt.Sprintf("nodes=%d through=%d near=%d crossings=%d shallow=%d overlaps=%d parallel=%d ends=%d shafts=%d jagged=%d bends=%d corners=%d wavy=%d back=%d detours=%d labels=%d far=%d split=%d length=%.0f area=%.0f unbalance=%.0f score=%d",
 		diag.NodeOverlaps, diag.EdgeThroughNode, diag.EdgeNearNode, diag.EdgeCrossings, diag.ShallowCrossings, diag.EdgeOverlaps, diag.ParallelEdges, diag.EndOverlaps, diag.Shafts,
-		diag.JaggedEdges, diag.BendyEdges, diag.Corners, diag.WavyEdges, diag.BackEdges, diag.Detours, diag.LabelOverlaps, diag.FarLabels, diag.EdgeLength, diag.Area, diag.Unbalance, diag.Score())
+		diag.JaggedEdges, diag.BendyEdges, diag.Corners, diag.WavyEdges, diag.BackEdges, diag.Detours, diag.LabelOverlaps, diag.FarLabels, diag.SplitEnds, diag.EdgeLength, diag.Area, diag.Unbalance, diag.Score())
 }
 
 // Score weighs the counted defects into one number, lower is better, for
@@ -102,7 +107,7 @@ func (diag Diagnostics) String() string {
 func (diag Diagnostics) Score() int {
 	return 100*diag.NodeOverlaps +
 		50*diag.EdgeThroughNode +
-		20*(diag.EdgeOverlaps+diag.LabelOverlaps) +
+		20*(diag.EdgeOverlaps+diag.LabelOverlaps+diag.SplitEnds) +
 		10*(diag.EdgeCrossings+diag.Shafts+diag.EndOverlaps) +
 		5*(diag.ShallowCrossings+diag.JaggedEdges+diag.BackEdges+diag.FarLabels) +
 		4*diag.Detours +
@@ -215,6 +220,7 @@ func (d *diagnosis) wires(l *Layout) {
 			seen[id] = true
 		}
 	}
+	d.splitEnds()
 	for _, w := range l.Wires {
 		ends := map[Vector][2]bool{} // runs ending there across, along
 		for _, s := range w.Segments {
@@ -231,6 +237,58 @@ func (d *diagnosis) wires(l *Layout) {
 			}
 		}
 	}
+}
+
+// splitEnds counts the nodes on one wire alone that it leaves on two or
+// more sides, see Diagnostics.SplitEnds; it needs d.wire
+func (d *diagnosis) splitEnds() {
+	wire := map[*lnode]int{}
+	sides := map[*lnode]map[Compass]bool{}
+	alone := map[*lnode]bool{}
+	end := func(node *lnode, field string, edge *ledge, at Vector) {
+		id, ok := d.wire[edge]
+		if w, seen := wire[node]; !seen {
+			wire[node], alone[node] = id, true
+		} else if w != id {
+			alone[node] = false
+		}
+		if !ok || field != "" {
+			alone[node] = false
+			return
+		}
+		if sides[node] == nil {
+			sides[node] = map[Compass]bool{}
+		}
+		sides[node][boxSide(node, at)] = true
+	}
+	for _, edge := range d.graph.Edges {
+		if edge.loop() || len(edge.Path) < 2 {
+			continue
+		}
+		end(edge.From, edge.FromField, edge, edge.Path[0])
+		end(edge.To, edge.ToField, edge, edge.Path[len(edge.Path)-1])
+	}
+	for _, node := range d.graph.Nodes {
+		if alone[node] && len(sides[node]) > 1 {
+			d.diag.SplitEnds++
+			d.detail("wire leaves %v on %d sides", node.ID, len(sides[node]))
+		}
+	}
+}
+
+// boxSide returns the side of the box of node nearest p
+func boxSide(node *lnode, p Vector) Compass {
+	tl, br := node.Center.Sub(node.Radius), node.Center.Add(node.Radius)
+	side, best := West, (p.X - tl.X).Abs()
+	for _, s := range []struct {
+		side Compass
+		d    Length
+	}{{East, (p.X - br.X).Abs()}, {North, (p.Y - tl.Y).Abs()}, {South, (p.Y - br.Y).Abs()}} {
+		if s.d < best {
+			side, best = s.side, s.d
+		}
+	}
+	return side
 }
 
 func boolIndex(b bool) int {

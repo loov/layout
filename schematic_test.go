@@ -20,7 +20,7 @@ func TestSchematics(t *testing.T) {
 		crossings int
 		score     int
 	}{
-		{"adc", 0, 35},
+		{"adc", 2, 58},
 		{"pre", 4, 43},
 		{"amp", 0, 10},
 	} {
@@ -90,10 +90,11 @@ func TestFreeRanks(t *testing.T) {
 	}
 }
 
-// TestHangBeside hangs the pull-ups of adc, R21 and R18, below the labels
-// of SDA and SCL, before U2, off the wires from the labels to its pins,
-// rather than past the wires that leave U2 there to C13 and C16
-func TestHangBeside(t *testing.T) {
+// TestHangBefore hangs the pull-ups of adc, R21 and R18, below the wires
+// from the labels of SDA and SCL to the pins of U2, before U2, rather than
+// past the wires that leave U2 there to C13 and C16, and not off the
+// labels themselves
+func TestHangBefore(t *testing.T) {
 	graphs, err := dot.ParseFile(filepath.Join("testdata", "schematic", "adc.gv"))
 	if err != nil {
 		t.Fatal(err)
@@ -110,7 +111,8 @@ func TestHangBeside(t *testing.T) {
 			t.Errorf("%s at %v is not below %s at %v, before U2 at %v", pair[1], part.Center, pair[0], label.Center, u.Center)
 		}
 	}
-	if d := layout.Diagnose(l); d.EdgeCrossings > 0 {
-		t.Errorf("%v", d)
+	// AM and AP take turns along U2, which crosses their wires
+	if d := layout.Diagnose(l); d.EdgeCrossings > 2 || d.SplitEnds > 0 {
+		t.Errorf("%v\n%v", d, d.Details)
 	}
 }

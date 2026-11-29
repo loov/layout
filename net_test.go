@@ -146,3 +146,37 @@ func TestDiagnoseWire(t *testing.T) {
 		t.Errorf("%v\n%v", diag, diag.Details)
 	}
 }
+
+// TestDiagnoseSplitEnds counts a net label that its wire leaves on both
+// sides, between the parts it leads to, but not one at the end of it
+func TestDiagnoseSplitEnds(t *testing.T) {
+	split := func(ax, bx float64) int {
+		g := layout.NewDigraph()
+		g.RankDir = layout.LeftToRight
+		g.Splines = layout.SplinesOrtho
+		label := g.Node("L")
+		label.Shape = layout.None
+		label.Pos = &layout.Vector{X: 0, Y: 0}
+		for i, x := range []float64{ax, bx} {
+			n := g.Node(string(rune('a' + i)))
+			n.Shape, n.Label = layout.Record, "<p> p|"+n.ID
+			n.Pos = &layout.Vector{X: layout.Length(x), Y: layout.Length(60 * i)}
+			e := layout.NewEdge(label, n)
+			e.ToField, e.Net = "p", "n"
+			g.AddEdge(e)
+		}
+		l, err := layout.Hierarchical(g, layout.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := layout.Diagnose(l)
+		t.Log(d, d.Details)
+		return d.SplitEnds
+	}
+	if n := split(-120, 120); n != 1 {
+		t.Errorf("label between its parts: split %d, want 1", n)
+	}
+	if n := split(120, 120); n != 0 {
+		t.Errorf("label at the end of its wire: split %d, want 0", n)
+	}
+}
