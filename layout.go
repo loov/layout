@@ -54,6 +54,7 @@ func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, free
 		}
 		compact(l, grid)
 		if !work.ForText {
+			straightenJogs(l)
 			slideFieldEnds(l, work.trackSpace())
 		}
 	}
