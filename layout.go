@@ -56,6 +56,7 @@ func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, free
 		if !work.ForText {
 			straightenJogs(l)
 			slideFieldEnds(l, work.trackSpace())
+			clearMarkedEnds(l)
 		}
 	}
 	finishPorts(l, work)

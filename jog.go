@@ -151,3 +151,50 @@ func movePart(l *Layout, part []int, d Vector) {
 		}
 	}
 }
+
+// clearMarkedEnds moves the junctions of the edges of a net out from
+// under the marker at an end they share, which would hide the dot: where
+// an edge joins the last run of another, which has a marker at the end,
+// closer to it than 2*EdgePadding and a little, the run that joins moves
+// back, when Diagnose scores it no worse.
+func clearMarkedEnds(l *Layout) {
+	room := 2*l.Graph.EdgePadding + 2*Point
+	base := Diagnose(l).Score()
+	for i, marked := range l.Graph.Edges {
+		path := l.Edges[i].Path
+		n := len(path)
+		if marked.Net == "" || !marked.HeadMarker().Drawn() || n < 2 {
+			continue
+		}
+		end, from := path[n-1], path[n-2]
+		run := from.Sub(end)
+		if run.Len() <= room {
+			continue
+		}
+		back := run.Scale(room / run.Len())
+		for j, edge := range l.Graph.Edges {
+			p := l.Edges[j].Path
+			m := len(p)
+			if j == i || edge.Net == "" || m < 4 || p[m-1] != end {
+				continue
+			}
+			// p joins the run of marked at p[m-2], across it from p[m-3],
+			// which it reaches along it
+			joint := p[m-2]
+			if joint == end || !onSegment(joint, from, end) || joint.Sub(end).Len() >= room {
+				continue
+			}
+			if across := p[m-3].Sub(joint); across.Dot(run) != 0 || p[m-4].Sub(p[m-3]).Cross(run) != 0 {
+				continue
+			}
+			saved := saveLayout(l)
+			d := end.Add(back).Sub(p[m-2])
+			p[m-2], p[m-3] = p[m-2].Add(d), p[m-3].Add(d)
+			if score := Diagnose(l).Score(); score <= base {
+				base = score
+				continue
+			}
+			restoreLayout(l, saved)
+		}
+	}
+}
