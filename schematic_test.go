@@ -21,7 +21,7 @@ func TestSchematics(t *testing.T) {
 		score     int
 	}{
 		{"adc", 7, 110},
-		{"pre", 4, 48},
+		{"pre", 4, 43},
 		{"amp", 0, 10},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -58,14 +58,15 @@ func TestSchematics(t *testing.T) {
 
 // TestFreeRanks lets the nodes of pre leave the lines of their ranks,
 // which shortens its wires, with nothing overlapping, no more crossings,
-// and no edge turned back against the ranks
+// and no edge turned back against the ranks; with nets, as pre has, that
+// is the default, see RanksAuto
 func TestFreeRanks(t *testing.T) {
 	graphs, err := dot.ParseFile(filepath.Join("testdata", "schematic", "pre.gv"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := func(free bool) (int, layout.Diagnostics) {
-		l, err := layout.Hierarchical(graphs[0], layout.Options{FreeRanks: free})
+	lines := func(ranks layout.Ranks) (int, layout.Diagnostics) {
+		l, err := layout.Hierarchical(graphs[0], layout.Options{Ranks: ranks})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -75,8 +76,11 @@ func TestFreeRanks(t *testing.T) {
 		}
 		return len(xs), layout.Diagnose(l)
 	}
-	tied, tdiag := lines(false)
-	free, fdiag := lines(true)
+	tied, tdiag := lines(layout.RanksTied)
+	free, fdiag := lines(layout.RanksFree)
+	if auto, adiag := lines(layout.RanksAuto); auto != free || adiag.String() != fdiag.String() {
+		t.Errorf("auto %v\nfree %v", adiag, fdiag)
+	}
 	if free <= tied {
 		t.Errorf("nodes are in %d columns free, %d tied; want more free", free, tied)
 	}

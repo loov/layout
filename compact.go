@@ -59,7 +59,7 @@ func pointGrid(graph *Graph) compactGrid {
 
 // compact takes the room out from between the objects of l, along x and
 // along y until neither shrinks. Nodes of a rank stay in line, unless
-// free, see Options.FreeRanks. Edge paths
+// free, see Options.Ranks. Edge paths
 // should be orthogonal; a sloped segment moves as a whole with its ends,
 // which keeps it but compacts less around it.
 func compact(l *Layout, grid compactGrid, free bool) {
@@ -421,7 +421,7 @@ type rankHold uint8
 
 const (
 	rankFree  rankHold = iota // across the ranks
-	rankOrder                 // each edge keeps its head past its tail, see Options.FreeRanks
+	rankOrder                 // each edge keeps its head past its tail, see Options.Ranks
 	rankTie                   // the nodes of a rank stay in line
 )
 
@@ -1208,7 +1208,7 @@ func (p *compactPass) constraints(span []int) (cons []constraint) {
 	}
 
 	// an edge keeps its head past its tail, or level with it on one rank,
-	// as ranks in line would keep it, see Options.FreeRanks; an edge drawn
+	// as ranks in line would keep it, see Options.Ranks; an edge drawn
 	// back stays free. Nodes are items 0 to n-1.
 	if p.tie == rankOrder {
 		back := p.l.Graph.RankDir == RightToLeft || p.l.Graph.RankDir == BottomToTop

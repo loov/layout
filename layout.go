@@ -52,7 +52,7 @@ func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, free
 		if work.ForText {
 			grid = textGrid(l.Graph)
 		}
-		compact(l, grid, opts.FreeRanks)
+		compact(l, grid, opts.Ranks.free(graph))
 		if !work.ForText {
 			straightenJogs(l)
 			slideFieldEnds(l, work.trackSpace())
@@ -97,11 +97,30 @@ type Options struct {
 	// objects by whole character cells; format/text draws a layout as it
 	// is, so one left uncompacted keeps all its room.
 	NoCompact bool
-	// FreeRanks lets compaction move each node across its rank on its
-	// own, rather than keep the nodes of a rank in line, as a schematic
-	// places parts where their wires are shortest. It needs compaction,
-	// see NoCompact.
-	FreeRanks bool
+	// Ranks picks whether compaction keeps the nodes of a rank in line,
+	// see Ranks constants. It needs compaction, see NoCompact.
+	Ranks Ranks
+}
+
+// Ranks picks whether compaction keeps the nodes of a rank in line.
+type Ranks int
+
+const (
+	// RanksAuto frees the ranks of graphs with nets, see Edge.Net, and
+	// ties those of others.
+	RanksAuto Ranks = iota
+	// RanksTied keeps the nodes of a rank in line.
+	RanksTied
+	// RanksFree lets compaction move each node across its rank on its
+	// own, as a schematic places parts where their wires are shortest.
+	// An edge still keeps its head past its tail, or level with it on
+	// one rank.
+	RanksFree
+)
+
+// free reports whether the ranks of graph are free, see Ranks
+func (r Ranks) free(graph *Graph) bool {
+	return r == RanksFree || r == RanksAuto && slices.ContainsFunc(graph.Edges, netEdge)
 }
 
 // Align picks how nodes are spread along their ranks. In left-to-right
