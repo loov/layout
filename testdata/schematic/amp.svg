@@ -1,0 +1,20 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='318.1' height='177.85'>
+	<style type="text/css"><![CDATA[
+		.edge { fill: none; }
+	]]></style>
+	<defs>
+		<marker id="normal" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+	      <path d="M0,0 L0,8 L10,4 z" fill="context-stroke" />
+	    </marker>
+		<marker id="vee" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+	      <path d="M0,0 L10,4 L0,8 L3,4 z" fill="context-stroke" />
+	    </marker>
+		<marker id="dot" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+	      <circle cx="4" cy="4" r="3.5" fill="context-stroke" />
+	    </marker>
+		<marker id="odot" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+	      <circle cx="4" cy="4" r="3" fill="white" stroke="context-stroke" />
+	    </marker>
+	</defs><g><path class='edge' marker-end='url(#normal)' stroke='#000000' stroke-width='1' d='M38,42.1 L59.500008,42.1 '></path><path class='edge' marker-end='url(#normal)' stroke='#000000' stroke-width='1' d='M102.700005,42.1 L124.2,42.1 '></path><path class='edge' marker-end='url(#normal)' stroke='#000000' stroke-width='1' d='M181.8,60.1 L187.75,60.1 L187.75,104.75 L221.4,104.75 L221.4,55.199997 '></path><path class='edge' marker-end='url(#normal)' stroke='#000000' stroke-width='1' d='M221.4,11.999998 L221.4,6 L118.25,6 L118.25,42.1 L124.2,42.1 '></path><path class='edge' marker-end='url(#normal)' stroke='#000000' stroke-width='1' d='M181.8,60.1 L187.75,60.1 L187.75,125.850006 L199.79999,125.850006 '></path><path class='edge' marker-end='url(#normal)' stroke='#000000' stroke-width='1' d='M243,125.850006 L264.5,125.850006 '></path><path class='edge' marker-end='url(#normal)' stroke='#000000' stroke-width='1' d='M243,125.850006 L249,125.850006 L249,94.25 L280.5,94.25 L280.5,88.2 '></path><circle class='junction' cx='118.25' cy='42.1' r='2.5' fill='black'/><circle class='junction' cx='187.75' cy='104.75' r='2.5' fill='black'/><circle class='junction' cx='249' cy='125.850006' r='2.5' fill='black'/><rect x='124.2' y='24.099998' width='57.6' height='72' class='node' fill='#FFFFFF' stroke='#000000' stroke-width='1'></rect><rect x='59.500008' y='33.1' width='43.2' height='18' class='node' fill='#FFFFFF' stroke='#000000' stroke-width='1'></rect><rect x='212.4' y='11.999998' width='18' height='43.2' class='node' fill='#FFFFFF' stroke='#000000' stroke-width='1'></rect><rect x='199.79999' y='116.850006' width='43.2' height='18' class='node' fill='#FFFFFF' stroke='#000000' stroke-width='1'></rect><rect x='271.5' y='45' width='18' height='43.2' class='node' fill='#FFFFFF' stroke='#000000' stroke-width='1'></rect><g x='6' y='26.099998' width='32' height='32' class='node' fill='#FFFFFF' stroke='#000000' stroke-width='1'></g><text text-anchor='middle' alignment-baseline='middle' x='22' y='42.1' font-size='10' fill='#000000'>IN</text>
+<g x='264.5' y='109.850006' width='32' height='32' class='node' fill='#FFFFFF' stroke='#000000' stroke-width='1'></g><text text-anchor='middle' alignment-baseline='middle' x='280.5' y='125.850006' font-size='10' fill='#000000'>OUT</text>
+</g></svg>

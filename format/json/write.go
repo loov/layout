@@ -25,7 +25,27 @@ type Graph struct {
 	Edges    []Edge    `json:"edges"`
 	Clusters []Cluster `json:"clusters,omitempty"`
 	// Junctions are where the trees of nets branch, see
-	// layout.Layout.Junctions, as x, y
+	// layout.Layout.Junctions, as x, y: those of all Wires
+	Junctions [][2]float64 `json:"junctions,omitempty"`
+	// Wires are the nets as drawn, see layout.Wire
+	Wires []Wire `json:"wires,omitempty"`
+}
+
+// Port is where a port of a node is, see layout.Port: at X, Y on the
+// outline of the node, on its Side as turned, "w", "e", "n" or "s".
+type Port struct {
+	Name string  `json:"name"`
+	Side string  `json:"side"`
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+}
+
+// Wire is a net as drawn, see layout.Wire: its Segments from x0, y0 to
+// x1, y1, with the runs along a line joined, and the Junctions where
+// three or more runs meet, as x, y.
+type Wire struct {
+	Net       string       `json:"net"`
+	Segments  [][4]float64 `json:"segments"`
 	Junctions [][2]float64 `json:"junctions,omitempty"`
 }
 
@@ -44,6 +64,8 @@ type Node struct {
 	// degrees clockwise, "90", "180" or "270", after mirroring left to
 	// right when it starts with "m"; empty when upright
 	Turned string `json:"turned,omitempty"`
+	// Ports are where the ports of the node are, see layout.Node.Ports
+	Ports []Port `json:"ports,omitempty"`
 
 	Invisible bool `json:"invisible,omitempty"`
 }
@@ -51,8 +73,14 @@ type Node struct {
 // Edge is an edge drawn through the points of Path. LabelPos is the
 // center of the label, when the edge has one.
 type Edge struct {
-	From     string       `json:"from"`
-	To       string       `json:"to"`
+	From string `json:"from"`
+	To   string `json:"to"`
+	// FromPort and ToPort are the fields or ports the ends are at, see
+	// layout.Edge.FromField, and Net the net the edge is part of, see
+	// layout.Edge.Net
+	FromPort string       `json:"fromPort,omitempty"`
+	ToPort   string       `json:"toPort,omitempty"`
+	Net      string       `json:"net,omitempty"`
 	Directed bool         `json:"directed"`
 	Label    string       `json:"label,omitempty"`
 	Path     [][2]float64 `json:"path"`
@@ -102,14 +130,19 @@ func Convert(l *layout.Layout) Graph {
 			Width: float64(box.Size.X), Height: float64(box.Size.Y),
 			Invisible: node.Invisible,
 		})
+		n := &out.Nodes[len(out.Nodes)-1]
 		if box.Orientation != layout.Upright {
-			out.Nodes[len(out.Nodes)-1].Turned = box.Orientation.String()
+			n.Turned = box.Orientation.String()
+		}
+		for _, p := range box.Ports {
+			n.Ports = append(n.Ports, Port{Name: p.Name, Side: string(p.Side), X: float64(p.Pos.X), Y: float64(p.Pos.Y)})
 		}
 	}
 
 	for i, edge := range graph.Edges {
 		at := l.Edges[i]
-		e := Edge{From: edge.From.ID, To: edge.To.ID, Directed: edge.Directed, Label: edge.Label, Path: [][2]float64{}, Invisible: edge.Invisible}
+		e := Edge{From: edge.From.ID, To: edge.To.ID, Directed: edge.Directed, Label: edge.Label, Path: [][2]float64{}, Invisible: edge.Invisible,
+			FromPort: edge.FromField, ToPort: edge.ToField, Net: edge.Net}
 		for _, p := range at.Path {
 			e.Path = append(e.Path, [2]float64{float64(p.X), float64(p.Y)})
 		}
@@ -129,6 +162,16 @@ func Convert(l *layout.Layout) Graph {
 
 	for _, p := range l.Junctions {
 		out.Junctions = append(out.Junctions, [2]float64{float64(p.X), float64(p.Y)})
+	}
+	for _, w := range l.Wires {
+		wire := Wire{Net: w.Net, Segments: [][4]float64{}}
+		for _, s := range w.Segments {
+			wire.Segments = append(wire.Segments, [4]float64{float64(s[0].X), float64(s[0].Y), float64(s[1].X), float64(s[1].Y)})
+		}
+		for _, p := range w.Junctions {
+			wire.Junctions = append(wire.Junctions, [2]float64{float64(p.X), float64(p.Y)})
+		}
+		out.Wires = append(out.Wires, wire)
 	}
 
 	for i, cluster := range graph.Clusters {

@@ -3,6 +3,7 @@ package json
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/loov/layout"
@@ -68,5 +69,50 @@ func TestTurned(t *testing.T) {
 	}
 	if got := Convert(l).Nodes[0].Turned; got != want.String() {
 		t.Errorf("turned %q, want %q", got, want)
+	}
+}
+
+// TestPortsAndWires writes where the ports of a node are and the wire of
+// a net, with its junction
+func TestPortsAndWires(t *testing.T) {
+	graph := layout.NewDigraph()
+	graph.Splines = layout.SplinesOrtho
+	u := graph.Node("u")
+	u.Shape, u.NoLabel, u.FixedSize, u.MinSize = layout.Box, true, true, layout.Vector{X: 40, Y: 40}
+	u.Ports = []layout.Port{{Name: "out", Side: layout.South, Offset: 10}, {Name: "vcc", Side: layout.North, Offset: 20, Stub: 10}}
+	for _, to := range []string{"a", "b"} {
+		e := layout.NewEdge(u, graph.Node(to))
+		e.FromField, e.Net = "out", "n1"
+		graph.AddEdge(e)
+	}
+	l, err := layout.Hierarchical(graph, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := Convert(l)
+
+	ports := out.Nodes[0].Ports
+	box := l.Node(u)
+	want := []Port{
+		{"out", "s", float64(box.Left() + 10), float64(box.Bottom())},
+		{"vcc", "n", float64(box.Left() + 20), float64(box.Top())},
+	}
+	if !slices.Equal(ports, want) {
+		t.Errorf("ports %v, want %v", ports, want)
+	}
+	if e := out.Edges[0]; e.FromPort != "out" || e.Net != "n1" {
+		t.Errorf("edge at %q of net %q", e.FromPort, e.Net)
+	}
+	if len(out.Wires) != 1 || out.Wires[0].Net != "n1" || len(out.Wires[0].Junctions) != 1 || len(out.Wires[0].Segments) < 3 {
+		t.Fatalf("wires %+v", out.Wires)
+	}
+	// the wire starts at the port
+	start := [2]float64{want[0].X, want[0].Y}
+	found := false
+	for _, s := range out.Wires[0].Segments {
+		found = found || [2]float64{s[0], s[1]} == start || [2]float64{s[2], s[3]} == start
+	}
+	if !found {
+		t.Errorf("no segment of %v ends at the port %v", out.Wires[0].Segments, start)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -484,5 +485,39 @@ func TestRecordText(t *testing.T) {
 	got := draw.StripStyle(recordText(`<{<b>«interface» I/O</b> | + a<br align="left"/>b &amp; c}>`))
 	if want := "{«interface» I/O | + a" + draw.LeftMark + "\nb & c}"; got != want {
 		t.Errorf("recordText = %q, want %q", got, want)
+	}
+}
+
+func TestNodePorts(t *testing.T) {
+	graphs, err := ParseString(`digraph {
+		u [shape=box, fixedsize=true, width=1, height=1, label="", ports="in:w:12, out:e:30, vcc:n:20:stub=10, bad:x:1, n:s:5"]
+		a -> u:in
+		u:out:n -> b
+		c -> u:n
+	}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := graphs[0]
+	want := []layout.Port{
+		{Name: "in", Side: layout.West, Offset: 12},
+		{Name: "out", Side: layout.East, Offset: 30},
+		{Name: "vcc", Side: layout.North, Offset: 20, Stub: 10},
+		{Name: "n", Side: layout.South, Offset: 5},
+	}
+	if got := g.Node("u").Ports; !slices.Equal(got, want) {
+		t.Errorf("ports %+v, want %+v", got, want)
+	}
+	// the side of a port is its own; a port named like a compass point
+	// is the port
+	for i, field := range []string{"in", "out", "n"} {
+		e := g.Edges[i]
+		got, port := e.ToField, e.ToPort
+		if i == 1 {
+			got, port = e.FromField, e.FromPort
+		}
+		if got != field || port != layout.CompassAuto {
+			t.Errorf("edge %d at %q:%q, want %q", i, got, port, field)
+		}
 	}
 }

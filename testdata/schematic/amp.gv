@@ -1,0 +1,18 @@
+digraph G {
+ rankdir=LR; splines=ortho; nodesep=0.3; ranksep=0.5;
+ node [shape=box, fixedsize=true, label="", fontsize=10];
+ U1 [width=0.8, height=1.0, ports="inm:w:18, inp:w:54, out:e:36, vcc:n:28:stub=12, gnd:s:28:stub=12"];
+ R1 [width=0.6, height=0.25, turns="90,180", ports="a:w:9, b:e:9"];
+ R2 [width=0.6, height=0.25, turns="90,180", ports="a:w:9, b:e:9"];
+ R3 [width=0.6, height=0.25, turns="90,180", ports="a:w:9, b:e:9"];
+ C1 [width=0.6, height=0.25, turns="90,180", ports="a:w:9, b:e:9:stub=10"];
+ IN [shape=plaintext, label="IN", fixedsize=false];
+ OUT [shape=plaintext, label="OUT", fixedsize=false];
+ IN -> R1:a [net="in"];
+ R1:b -> U1:inm [net="m"];
+ U1:out -> R2:b [net="o"];
+ R2:a -> U1:inm [net="m"];
+ U1:out -> R3:a [net="o"];
+ R3:b -> OUT [net="out"];
+ R3:b -> C1:a [net="out"];
+}

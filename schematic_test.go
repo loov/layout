@@ -9,7 +9,8 @@ import (
 )
 
 // TestSchematics lays out the schematics in testdata/schematic, which use
-// port sides, turning parts, nets and feedback loops together, compares
+// port sides, turning parts, nets and feedback loops together, and parts
+// with ports at exact spots and stubs in amp, compares
 // them to the .svg next to them, and keeps their diagnostics from getting
 // worse than when the features landed
 func TestSchematics(t *testing.T) {
@@ -20,6 +21,7 @@ func TestSchematics(t *testing.T) {
 	}{
 		{"adc", 5, 199},
 		{"pre", 4, 350},
+		{"amp", 0, 38},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := filepath.Join("testdata", "schematic", tc.name+".gv")

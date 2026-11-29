@@ -14,7 +14,12 @@
 //     peripheries, image, tooltip, pos, and turns, which is not
 //     Graphviz's: the ways layout may turn the node, see
 //     layout.Node.Turns, as "90", "180", "mirror" or "all", or several
-//     of them apart by commas
+//     of them apart by commas, and ports, which is not Graphviz's
+//     either: ports at exact spots on the outline of the node, see
+//     layout.Port, apart by commas, each name:side:offset with the side
+//     w, e, n or s and the offset in points, and :stub=length after it
+//     for a stub, such as ports="in:w:12, out:e:30, vcc:n:20:stub=10";
+//     edges end at them by name, as at the fields of a record
 //   - edge: label, style, color, pencolor, fontcolor, fontname, fontsize,
 //     penwidth, weight, minlen, dir, arrowhead, arrowtail, headport,
 //     tailport, tooltip, pos, lp, and net, which is not Graphviz's: the
@@ -205,6 +210,11 @@ func expandLabel(raw string, names ...string) string {
 func resolvePort(node *layout.Node, field string, compass layout.Compass) (string, layout.Compass) {
 	if field == "" {
 		return "", compass
+	}
+	for _, p := range node.Ports {
+		if p.Name == field {
+			return field, layout.CompassAuto // on the side of the port
+		}
 	}
 	label := node.Label
 	if strings.Contains(label, "<"+field+">") || strings.Contains(label, `port="`+field+`"`) {
@@ -686,6 +696,44 @@ func parseTurns(s string) layout.Turns {
 	return turns
 }
 
+// parsePorts reads the ports of a node, see layout.Port, apart by commas,
+// each name:side:offset[:stub=length], lengths in points; malformed ones
+// are left out
+func parsePorts(s string) []layout.Port {
+	var ports []layout.Port
+	for item := range strings.SplitSeq(s, ",") {
+		parts := strings.Split(strings.TrimSpace(item), ":")
+		if len(parts) < 3 || parts[0] == "" {
+			continue
+		}
+		p := layout.Port{Name: parts[0]}
+		switch strings.ToLower(parts[1]) {
+		case "w":
+			p.Side = layout.West
+		case "e":
+			p.Side = layout.East
+		case "n":
+			p.Side = layout.North
+		case "s":
+			p.Side = layout.South
+		default:
+			continue
+		}
+		offset, ok := parseFloat(parts[2], layout.Point)
+		if !ok {
+			continue
+		}
+		p.Offset = layout.Length(offset)
+		for _, opt := range parts[3:] {
+			if v, found := strings.CutPrefix(opt, "stub="); found {
+				setLength(&p.Stub, v, layout.Point)
+			}
+		}
+		ports = append(ports, p)
+	}
+	return ports
+}
+
 // parsePort reads a port such as "f1", "f1:s" or "n" as the field of a
 // record and the compass point it names. A name alone that is a compass
 // point is both, until the node shows which, see resolvePorts.
@@ -758,6 +806,8 @@ func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlin
 			node.FixedSize = attr.Val == "true" || attr.Val == "shape"
 		case "turns":
 			node.Turns = parseTurns(attr.Val)
+		case "ports":
+			node.Ports = parsePorts(attr.Val)
 		case "peripheries":
 			if n, err := strconv.Atoi(attr.Val); err == nil {
 				node.Peripheries = n
