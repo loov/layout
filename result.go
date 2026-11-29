@@ -13,8 +13,11 @@ type Layout struct {
 	Edges    []EdgePath
 	Clusters []ClusterBox
 	// Junctions are where the trees of nets branch, see Edge.Net, which
-	// a schematic marks with a dot.
+	// a schematic marks with a dot: those of all Wires.
 	Junctions []Vector
+	// Wires are the nets of the graph, see Edge.Net, as drawn: the
+	// segments of their edges joined and where they branch.
+	Wires []Wire
 
 	// indexes into the slices above, built by layout
 	nodeIndex    map[*Node]int
@@ -36,6 +39,16 @@ type NodeBox struct {
 	// Orientation is how the node is turned, see Node.Turns; its Size
 	// and the fields of a record are as turned.
 	Orientation Orientation
+}
+
+// Wire is a net, see Edge.Net, as drawn: the segments of the paths of
+// its edges, with the runs along a line that overlap or touch joined,
+// and the junctions where three or more runs meet, which a schematic
+// marks with a dot.
+type Wire struct {
+	Net       string
+	Segments  [][2]Vector
+	Junctions []Vector
 }
 
 // EdgePath is the computed path of an edge.

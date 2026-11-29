@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"cmp"
 	"slices"
 )
 
@@ -124,66 +125,135 @@ func (c *hierComponent) netTrunks() {
 	}
 }
 
-// junctions returns where the edges of nets that run as trees branch, see
-// Edge.Net: where two of the edges that merge at their start part, but
-// at the start itself
-func junctions(l *Layout) []Vector {
-	stars := map[int][]Path{}
-	var ids []int
+// wires returns the wire of each net, see Edge.Net, in the order the
+// nets first come in the edges: the paths of its drawn edges as one set
+// of segments, runs along a line that overlap or touch joined, and the
+// junctions, where three or more runs of the wire meet. Wires that cross
+// without either ending there don't join.
+func wires(l *Layout) []Wire {
+	byNet := map[string]*Wire{}
+	var names []string
 	for i, edge := range l.Graph.Edges {
-		at := l.Edges[i]
-		if edge.Net == "" || at.Merged.Start == 0 || len(at.Path) < 2 {
+		path := l.Edges[i].Path
+		if edge.Net == "" || edge.Invisible || len(path) < 2 {
 			continue
 		}
-		if stars[at.Merged.Start] == nil {
-			ids = append(ids, at.Merged.Start)
+		w := byNet[edge.Net]
+		if w == nil {
+			w = &Wire{Net: edge.Net}
+			byNet[edge.Net] = w
+			names = append(names, edge.Net)
 		}
-		stars[at.Merged.Start] = append(stars[at.Merged.Start], at.Path)
-	}
-
-	var out []Vector
-	for _, id := range ids {
-		paths := stars[id]
-		for i, a := range paths {
-			for _, b := range paths[i+1:] {
-				p, ok := parting(a, b)
-				if ok && p != a[0] && !slices.Contains(out, p) {
-					out = append(out, p)
-				}
+		for a, b := range path.Segments() {
+			if a != b {
+				w.Segments = append(w.Segments, [2]Vector{a, b})
 			}
+		}
+	}
+	out := make([]Wire, 0, len(names))
+	for _, name := range names {
+		w := byNet[name]
+		w.Segments = joinRuns(w.Segments)
+		w.Junctions = junctionsOf(w.Segments)
+		out = append(out, *w)
+	}
+	return out
+}
+
+// joinRuns joins the horizontal and the vertical segments along one line
+// that overlap or touch, each from its lower end to its higher, and keeps
+// the others, which only splines other than orthogonal ones have
+func joinRuns(segments [][2]Vector) [][2]Vector {
+	type line struct {
+		vertical bool
+		at       Length
+	}
+	runs := map[line][][2]Length{}
+	var lines []line
+	var out [][2]Vector
+	for _, s := range segments {
+		a, b := s[0], s[1]
+		var k line
+		var lo, hi Length
+		switch {
+		case a.Y == b.Y:
+			k, lo, hi = line{false, a.Y}, min(a.X, b.X), max(a.X, b.X)
+		case a.X == b.X:
+			k, lo, hi = line{true, a.X}, min(a.Y, b.Y), max(a.Y, b.Y)
+		default:
+			out = append(out, s)
+			continue
+		}
+		if runs[k] == nil {
+			lines = append(lines, k)
+		}
+		runs[k] = append(runs[k], [2]Length{lo, hi})
+	}
+	slices.SortStableFunc(lines, func(a, b line) int {
+		if a.vertical != b.vertical {
+			if a.vertical {
+				return 1
+			}
+			return -1
+		}
+		return cmp.Compare(a.at, b.at)
+	})
+	for _, k := range lines {
+		spans := runs[k]
+		slices.SortFunc(spans, func(a, b [2]Length) int { return cmp.Compare(a[0], b[0]) })
+		cur := spans[0]
+		flush := func() {
+			if k.vertical {
+				out = append(out, [2]Vector{{k.at, cur[0]}, {k.at, cur[1]}})
+			} else {
+				out = append(out, [2]Vector{{cur[0], k.at}, {cur[1], k.at}})
+			}
+		}
+		for _, s := range spans[1:] {
+			if s[0] <= cur[1] {
+				cur[1] = max(cur[1], s[1])
+				continue
+			}
+			flush()
+			cur = s
+		}
+		flush()
+	}
+	return out
+}
+
+// junctionsOf returns the points where three or more runs of a wire meet:
+// the ends of segments, each a run, and the points inside a segment, two
+// runs, where another ends
+func junctionsOf(segments [][2]Vector) []Vector {
+	var ends []Vector
+	arms := map[Vector]int{}
+	for _, s := range segments {
+		for _, p := range s {
+			if arms[p] == 0 {
+				ends = append(ends, p)
+			}
+			arms[p]++
+		}
+	}
+	var out []Vector
+	for _, p := range ends {
+		n := arms[p]
+		for _, s := range segments {
+			if p != s[0] && p != s[1] && onSegment(p, s[0], s[1]) {
+				n += 2
+			}
+		}
+		if n >= 3 {
+			out = append(out, p)
 		}
 	}
 	return out
 }
 
-// parting returns where two orthogonal paths from the same start part,
-// the last point they run through together; false when they don't start
-// together, or one runs along the other to its end
-func parting(a, b Path) (Vector, bool) {
-	if len(a) < 2 || len(b) < 2 || a[0] != b[0] {
-		return Vector{}, false
-	}
-	at := a[0]
-	i, j := 1, 1 // the points a and b head to next
-	for i < len(a) && j < len(b) {
-		da, db := a[i].Sub(at), b[j].Sub(at)
-		if da.IsZero() {
-			i++
-			continue
-		}
-		if db.IsZero() {
-			j++
-			continue
-		}
-		if da.Unit() != db.Unit() {
-			return at, true
-		}
-		// on to the nearer of the two points
-		if da.Len() <= db.Len() {
-			at = a[i]
-		} else {
-			at = b[j]
-		}
-	}
-	return at, false
+// onSegment reports whether p lies on the segment from a to b, which runs
+// along an axis
+func onSegment(p, a, b Vector) bool {
+	return a.X == b.X && p.X == a.X && min(a.Y, b.Y) <= p.Y && p.Y <= max(a.Y, b.Y) ||
+		a.Y == b.Y && p.Y == a.Y && min(a.X, b.X) <= p.X && p.X <= max(a.X, b.X)
 }
