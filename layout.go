@@ -1072,13 +1072,18 @@ func (c *hierComponent) widenParallel() {
 // label strip by making the cluster's first and last border nodes taller
 // than their ranks; outer clusters first so nested boxes stack
 func (c *hierComponent) reserveClusterLabels() {
-	grow := func(borders []*hier.Node, rank int, extra float32) {
-		half := float32(0)
+	// half returns the largest half height of the nodes on rank
+	half := func(rank int) float32 {
+		h := float32(0)
 		for _, node := range c.graph.ByRank[rank] {
-			half = max(half, node.Radius.Y)
+			h = max(h, node.Radius.Y)
 		}
+		return h
+	}
+	grow := func(borders []*hier.Node, rank int, extra float32) {
+		h := half(rank)
 		for _, node := range borders {
-			node.Radius.Y = half + extra
+			node.Radius.Y = h + extra
 		}
 	}
 
@@ -1086,13 +1091,6 @@ func (c *hierComponent) reserveClusterLabels() {
 	// ranks: ranks are stacked their half heights apart, and the box spans
 	// its members, see the cluster boxes below
 	span := func(clusterdef *lcluster, cluster *hier.Cluster) Length {
-		half := func(rank int) float32 {
-			h := float32(0)
-			for _, node := range c.graph.ByRank[rank] {
-				h = max(h, node.Radius.Y)
-			}
-			return h
-		}
 		center := map[int]float32{cluster.MinRank: 0}
 		for rank := cluster.MinRank + 1; rank <= cluster.MaxRank; rank++ {
 			center[rank] = center[rank-1] + half(rank-1) + half(rank)
