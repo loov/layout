@@ -15,7 +15,7 @@ import (
 func straightenNodes(graph *hier.Graph, graphdef *lgraph, route func()) {
 	st := &straightener{graph: graph, graphdef: graphdef, cell: float32(graphdef.cell().X)}
 
-	// the nodes a node has edges to before or after it, see neighbors
+	// which ranks hold a real node; neighbors looks past the others
 	st.real = make([]bool, len(graph.ByRank))
 	for r, layer := range graph.ByRank {
 		st.real[r] = slices.ContainsFunc(layer, func(node *hier.Node) bool { return !node.Virtual })
@@ -41,7 +41,7 @@ func straightenNodes(graph *hier.Graph, graphdef *lgraph, route func()) {
 					continue
 				}
 				before := st.at()
-				if !st.moves(node, want, wide, before) {
+				if !st.tryMove(node, want, wide, before) {
 					continue
 				}
 				route()
@@ -202,6 +202,8 @@ func (st *straightener) measure() (crossings, overlaps int) {
 	return crossings, overlaps
 }
 
+// gap returns how far apart the centers of a and b, side by side on a
+// rank, have to be
 func (st *straightener) gap(a, b *hier.Node) float32 {
 	return a.Radius.X + b.Radius.X + st.graph.Apart(a, b)
 }
@@ -326,10 +328,10 @@ func (st *straightener) move(node *hier.Node, x float32) {
 	}
 }
 
-// moves moves node to x, see move, and reports whether it may stay
+// tryMove moves node to x, see move, and reports whether it may stay
 // there: the drawing doesn't widen past wide for it, balanced nodes stay
 // balanced and forks stay put; otherwise the nodes go back to before
-func (st *straightener) moves(node *hier.Node, x, wide float32, before []float32) bool {
+func (st *straightener) tryMove(node *hier.Node, x, wide float32, before []float32) bool {
 	kept := st.kept[:0]
 	for _, n := range st.graph.Nodes {
 		if !n.Virtual && st.balanced(n) {
