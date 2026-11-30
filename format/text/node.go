@@ -307,24 +307,7 @@ func (c *canvas) drawNode(node *layout.Node) {
 	case layout.Octagon:
 		c.octagon(x0, y0, x1, y1)
 	case layout.Diamond:
-		lines := draw.Lines(draw.PlainLabel(box.Label))
-		top := y0 + (y1-y0)/2 - (len(lines)-1)/2
-		switch {
-		case c.safe && box.Label == "":
-			c.smallDiamond(x0, y0)
-		case c.safe:
-			c.stepDiamond(x0, y0, x1, y1)
-			top = y0 + (y1-y0-1)/2 - (len(lines)-1)/2
-		case c.pointed[node]:
-			c.diamond(x0, y0, x1, y1)
-		default:
-			c.cornerDiamond(x0, y0, y1)
-			top = y0 + (y1-y0+1)/2 - (len(lines)+1)/2
-		}
-
-		for i, line := range lines {
-			c.text(placed(x0, x1, line), top+i, line.Text)
-		}
+		c.drawDiamond(node)
 		return
 	default:
 		c.rect(x0, y0, x1, y1, style)
@@ -348,6 +331,47 @@ func (c *canvas) drawNode(node *layout.Node) {
 	for i, line := range lines {
 		c.text(placed(x0, x1, line), top+i, line.Text)
 	}
+}
+
+// drawDiamond draws the outline of the diamond of node in its box, see
+// nodeBox, and its label
+func (c *canvas) drawDiamond(node *layout.Node) {
+	label := c.l.Node(node).Label
+	b := c.boxes[node]
+	x0, y0, x1, y1 := b.Min.X, b.Min.Y, b.Max.X, b.Max.Y
+	k := c.diamondSteps(node)
+	lines := draw.Lines(draw.PlainLabel(label))
+	top := y0 + k - (len(lines)-1)/2
+	switch {
+	case c.safe && label == "":
+		c.smallDiamond(x0, y0)
+	case c.safe:
+		c.stepDiamond(x0, y0, x1, y1, k)
+	case c.pointed[node]:
+		c.diamond(x0, y0, x1, y1, k)
+	default:
+		c.cornerDiamond(x0, y0, y1, k)
+		top = y0 + k - (len(lines)+1)/2
+	}
+
+	for i, line := range lines {
+		c.text(placed(x0, x1, line), top+i, line.Text)
+	}
+}
+
+// diamondSteps returns the steps of the diamond drawn in the box of node:
+// of stepDiamond, of diamond when pointed, else of cornerDiamond, in whose
+// cells smallDiamond draws
+func (c *canvas) diamondSteps(node *layout.Node) int {
+	b := c.boxes[node]
+	h := b.Max.Y - b.Min.Y
+	switch {
+	case c.safe && c.l.Node(node).Label != "":
+		return (h - 1) / 2
+	case c.pointed[node]:
+		return h / 2
+	}
+	return (h + 1) / 2
 }
 
 // fitRows sets the tops and bottoms of the fields of rec to rows from y0
@@ -438,8 +462,7 @@ func (c *canvas) octagon(x0, y0, x1, y1 int) {
 //	🯝 lbl 🯟
 //	 🯒🯓 🯐🯑
 //	   🯜
-func (c *canvas) diamond(x0, y0, x1, y1 int) {
-	k := (y1 - y0) / 2
+func (c *canvas) diamond(x0, y0, x1, y1, k int) {
 	mid := x0 + 2*k - 1
 	c.set(mid, y0, '🯞')
 	c.set(mid, y1, '🯜')
@@ -475,8 +498,7 @@ func (c *canvas) diamond(x0, y0, x1, y1 int) {
 //	╲        ╱
 //	 ▔╲    ╱▔
 //	   ▔╲╱▔
-func (c *canvas) stepDiamond(x0, y0, x1, y1 int) {
-	k := (y1 - y0 - 1) / 2
+func (c *canvas) stepDiamond(x0, y0, x1, y1, k int) {
 	mid := x0 + 2*k + 1 // the column right of the points
 	for r := range k {
 		c.set(mid-2-2*r, y0+r, '▁')
@@ -524,8 +546,7 @@ func (c *canvas) smallDiamond(x0, y0 int) {
 //	🯒🯓       🯐🯑
 //	 🯒🯓    🯐🯑
 //	   🯒🯓🯐🯑
-func (c *canvas) cornerDiamond(x0, y0, y1 int) {
-	k := (y1 - y0 + 1) / 2
+func (c *canvas) cornerDiamond(x0, y0, y1, k int) {
 	mid := x0 + 2*k // the column right of the top and bottom points
 	for r := range k {
 		for _, cell := range []struct {
@@ -602,10 +623,10 @@ func (c *canvas) sideCells(node *layout.Node, along int) (lo, hi int) {
 			lo, hi = lo+1, hi-1
 		}
 	case layout.Diamond:
+		k := c.diamondSteps(node)
 		if c.safe && c.l.Node(node).Label != "" {
 			// the points, see stepDiamond, as ▁ and ▔ lie on the far side
 			// of their cells
-			k := (b.Max.Y - b.Min.Y - 1) / 2
 			if along == 0 {
 				return b.Min.X + 2*k, b.Min.X + 2*k + 1
 			}
@@ -614,7 +635,6 @@ func (c *canvas) sideCells(node *layout.Node, along int) (lo, hi int) {
 		if !c.pointed[node] {
 			// the cells beside the points, see cornerDiamond, and
 			// smallDiamond
-			k := (b.Max.Y - b.Min.Y + 1) / 2
 			if along == 0 {
 				return b.Min.X + 2*k - 1, b.Min.X + 2*k
 			}
@@ -622,7 +642,6 @@ func (c *canvas) sideCells(node *layout.Node, along int) (lo, hi int) {
 		}
 
 		// the points, see diamond
-		k := (b.Max.Y - b.Min.Y) / 2
 		if along == 0 {
 			return b.Min.X + 2*k - 1, b.Min.X + 2*k - 1
 		}
