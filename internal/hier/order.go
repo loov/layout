@@ -10,6 +10,14 @@ import (
 // DefaultOrderIterations is the number of ordering sweeps OrderRanks runs
 const DefaultOrderIterations = 24
 
+// maxStaleSweeps is how many sweeps in a row may fail to improve on the
+// best order before OrderRanksN gives up on a start; later ones rarely do
+const maxStaleSweeps = 4
+
+// maxTransposeRounds bounds the sweeps of OrderRanksTranspose; each round
+// only revisits changed ranks, and later rounds rarely swap anything
+const maxTransposeRounds = 20
+
 // OrderRanks tries to minimize crossing edges
 func OrderRanks(graph *Graph) { OrderRanksN(graph, DefaultOrderIterations, false) }
 
@@ -40,12 +48,11 @@ func OrderRanksN(graph *Graph, iterations int, groups bool) {
 
 	for k, start := range starts {
 		start()
-		orderFlatEdges(graph)
-		orderClusters(graph)
+		enforceOrder(graph)
 		improves(k == 0)
 
 		stale := 0
-		for i := 0; i < iterations && stale < 4; i++ {
+		for i := 0; i < iterations && stale < maxStaleSweeps; i++ {
 			OrderRanksByMedian(graph, i%2 == 0)
 			OrderRanksSift(graph)
 			OrderRanksBlocks(graph)
@@ -53,8 +60,7 @@ func OrderRanksN(graph *Graph, iterations int, groups bool) {
 				OrderRanksGroups(graph)
 			}
 			OrderRanksTranspose(graph)
-			orderFlatEdges(graph)
-			orderClusters(graph)
+			enforceOrder(graph)
 
 			if improves(false) {
 				stale = 0
@@ -76,8 +82,7 @@ func OrderRanksN(graph *Graph, iterations int, groups bool) {
 		OrderRanksClusters(graph)
 	}
 	OrderRanksTranspose(graph)
-	orderFlatEdges(graph)
-	orderClusters(graph)
+	enforceOrder(graph)
 	if graph.TotalCrossings() >= bestCrossings {
 		graph.ByRank = best
 	}
@@ -274,6 +279,13 @@ func flatShorter(flat map[*Node]Nodes, left, right *Node) (shorter float32) {
 	return shorter
 }
 
+// enforceOrder restores what the moves of a sweep can break: flat edges
+// point right and clusters are contiguous
+func enforceOrder(graph *Graph) {
+	orderFlatEdges(graph)
+	orderClusters(graph)
+}
+
 // orderFlatEdges ensures the source of every flat edge is left of its
 // target, see flatOrder.
 func orderFlatEdges(graph *Graph) {
@@ -357,7 +369,7 @@ func (flat *flatOrder) fix(layer Nodes) {
 // shortens edges without adding crossings.
 func OrderRanksTranspose(graph *Graph) (swaps int) {
 	flat := flatNeighbors(graph)
-	return graph.swapNeighbors(20, func(i int, left, right *Node) bool {
+	return graph.swapNeighbors(maxTransposeRounds, func(i int, left, right *Node) bool {
 		// a swap with a border moves a node into or out of a cluster
 		if left.IsBorder() || right.IsBorder() {
 			return false
