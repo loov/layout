@@ -159,7 +159,8 @@ func (graph *lgraph) turn(orient map[*Node]Orientation, free bool) {
 // at one of them alone, a part whose other end is not drawn, hangs from
 // that one: it goes on the top, or else the bottom, as a part hangs
 // below the line it is on in a schematic, but for a net of two pins, see
-// Edge.Net, which is no line to hang across. The first orientation
+// Edge.Net, which is no line to hang across; parts that stack in a
+// column on one wire hang to its side instead. The first orientation
 // allowed wins a tie.
 func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hanging map[*Node]bool) {
 	ends := map[*Node][]turnEnd{}
@@ -193,14 +194,44 @@ func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hangi
 		pins[sets.root(p)]++
 	}
 
+	// the parts that hang from each wire
+	parts := map[port][]*Node{}
+	for _, node := range turnable {
+		hangs := hangingPort(l.Graph, node, ends[node])
+		if r := sets.root(port{node, hangs}); hangs != "" && pins[r] >= 3 {
+			parts[r] = append(parts[r], node)
+		}
+	}
+	// the parts of a wire that stack in a column, one above the other,
+	// rather than stand in a row, hang to its side, as rungs off a wire
+	// that runs down past them
+	side := map[port]bool{}
+	for r, nodes := range parts {
+		col, row := 0, 0
+		for i, a := range nodes {
+			for _, b := range nodes[i+1:] {
+				p, q := l.Node(a), l.Node(b)
+				if p.Left() < q.Right() && q.Left() < p.Right() {
+					col++
+				}
+				if p.Top() < q.Bottom() && q.Top() < p.Bottom() {
+					row++
+				}
+			}
+		}
+		side[r] = col > row
+	}
+
 	orient, hanging = map[*Node]Orientation{}, map[*Node]bool{}
 	for _, node := range turnable {
 		center := l.Node(node).Center
 		hangs := hangingPort(l.Graph, node, ends[node])
-		if n := pins[sets.root(port{node, hangs})]; hangs != "" && n > 0 && n < 3 {
+		r := sets.root(port{node, hangs})
+		if n := pins[r]; hangs != "" && n > 0 && n < 3 {
 			hangs = "" // nothing to hang across but the wire to it
 		}
 		hanging[node] = hangs != ""
+		sideways := side[r]
 		best, bestCost := Upright, math.Inf(1)
 		for _, o := range node.Turns.Orientations() {
 			cost := 0.0
@@ -217,6 +248,10 @@ func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hangi
 				cost += 1 - float64(face.Dot(to.Unit()))
 				switch {
 				case hangs == "" || e.field != hangs:
+				case sideways:
+					if d[0] == 0 {
+						cost += 2
+					}
 				case d[1] == 0:
 					cost += 2
 				case d[1] > 0:

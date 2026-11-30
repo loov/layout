@@ -20,7 +20,7 @@ func TestSchematics(t *testing.T) {
 		crossings int
 		score     int
 	}{
-		{"adc", 2, 58},
+		{"adc", 2, 52},
 		{"pre", 4, 42},
 		{"amp", 0, 8},
 	} {
@@ -131,5 +131,25 @@ func TestHangBefore(t *testing.T) {
 	// AM and AP take turns along U2, which crosses their wires
 	if d := layout.Diagnose(l); d.EdgeCrossings > 2 || d.SplitEnds > 0 {
 		t.Errorf("%v\n%v", d, d.Details)
+	}
+}
+
+// TestHangLadder hangs the decoupling caps of adc, which stack in a
+// column beside U2, to the side of the wire that runs down past them,
+// as rungs of a ladder, rather than below it with a jog to each
+func TestHangLadder(t *testing.T) {
+	graphs, err := dot.ParseFile(filepath.Join("testdata", "schematic", "adc.gv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := graphs[0]
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"C15", "C17", "C13", "C16", "C14", "C28", "C12", "C27"} {
+		if box := l.Node(g.NodeByID[id]); box.Size.X <= box.Size.Y {
+			t.Errorf("%s is %v turned %v, want lying across the wire", id, box.Size, box.Orientation)
+		}
 	}
 }
