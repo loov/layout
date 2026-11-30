@@ -43,14 +43,14 @@ func turnNodes(graph *Graph, opts Options) map[*Node]Orientation {
 	bestScore := math.MaxInt
 	var bestOrient map[*Node]Orientation
 	try := func(o map[*Node]Orientation) *Layout {
-		l := layoutTurned(graph, opts, o, false, false)
+		l := layoutTurned(graph, opts, o, turnPass{})
 		if score := Diagnose(l).Score(); score < bestScore {
 			best, bestScore, bestOrient = l, score, o
 		}
 		return l
 	}
 
-	l := layoutTurned(graph, opts, nil, true, false)
+	l := layoutTurned(graph, opts, nil, turnPass{free: true})
 	var orient map[*Node]Orientation
 	var hanging map[*Node]bool
 	for range turnRounds {
