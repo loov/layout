@@ -250,14 +250,6 @@ func (m *blockMover) slotCosts(b *Node, costs []float32) []float32 {
 	return costs
 }
 
-// edgeWeight returns the weight of the edge between a and b, either way
-func (graph *Graph) edgeWeight(a, b *Node) float32 {
-	if a.Rank < b.Rank {
-		return graph.Weight(a, b)
-	}
-	return graph.Weight(b, a)
-}
-
 // blockEdges collects the edges between the other nodes of the ranks of
 // the edge b->c of a block, by the slots of their ends, in the order of
 // their upper ends

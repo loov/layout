@@ -369,8 +369,6 @@ const (
 	bendWeight  = 32
 )
 
-func abs(x float32) float32 { return max(x, -x) }
-
 // positionSimplex sets x by network simplex on an auxiliary graph, as
 // Gansner et al. section 4.2 do: every edge gets a vertex below both of its
 // ends, so that the cost of the edge is how far apart its ends are, and

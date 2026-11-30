@@ -138,7 +138,8 @@ type Node struct {
 	Coef  float32
 	GridX float32
 	Pos   int // index within its rank, see assignPos
-	// neighbor positions cached for the transpose step, see OrderRanksTranspose
+	// neighbor positions cached by cachePos, for counting the crossings
+	// of neighbors swapped or moved within their rank
 	inPos, outPos []int32
 
 	// Visuals
@@ -259,6 +260,14 @@ func (graph *Graph) Weight(src, dst *Node) float32 {
 		return w
 	}
 	return 1
+}
+
+// edgeWeight returns the weight of the edge between a and b, either way
+func (graph *Graph) edgeWeight(a, b *Node) float32 {
+	if a.Rank < b.Rank {
+		return graph.Weight(a, b)
+	}
+	return graph.Weight(b, a)
 }
 
 // SetWeight sets the weight of edge src -> dst
@@ -408,3 +417,5 @@ func (graph *Graph) CountUndirectedLinks() int {
 
 	return len(counted)
 }
+
+func abs(x float32) float32 { return max(x, -x) }
