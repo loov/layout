@@ -171,11 +171,11 @@ func (c *canvas) endCells(end, next point, node *layout.Node, field string) []en
 	for _, side := range []uint8{up, down, left, right} {
 		cost := 0
 		if out != 0 && side != out {
-			cost = 50
+			cost = otherSideCost
 		}
 		for cell := range c.sideSpots(node, side) {
 			d := cell.sub(end)
-			cells = append(cells, endCell{cell, side, cost + 2*max(abs(d.X), abs(d.Y))})
+			cells = append(cells, endCell{cell, side, cost + endMoveCost*max(abs(d.X), abs(d.Y))})
 		}
 	}
 
@@ -284,17 +284,25 @@ func (c *canvas) crosses(p point, dir uint8, id edgeID) bool {
 	return false
 }
 
+// the costs of search, in steps
+const (
+	// a turn
+	turnCost = 4
+	// crossing the cell of another edge's marker, see markCell
+	markerCost = 8
+	// crossing the line of another edge
+	crossingCost = 8
+	// ending on another side of a box than the one the end is on, see
+	// endCells
+	otherSideCost = 50
+	// every cell an end moves along a side
+	endMoveCost = 2
+)
+
 // search returns the cheapest cells from one of starts to one of goals,
 // as corners, for an edge with id to run along without sharing a run, see
 // route, or nil when there is no way
 func (c *canvas) search(starts, goals []endCell, id edgeID) []point {
-	const turn = 4 // a turn costs as much as this many steps
-
-	// and crossing the cell of another edge's marker as this many
-	const marker = 8
-
-	// and crossing the line of another edge as this many
-	const crossing = 8
 	if len(c.rows) == 0 {
 		return nil
 	}
@@ -349,13 +357,13 @@ func (c *canvas) search(starts, goals []endCell, id edgeID) []point {
 			}
 			next := item.cost + 1
 			if nd != d {
-				next += turn
+				next += turnCost
 			}
 			if c.marked(to, id) {
-				next += marker
+				next += markerCost
 			}
 			if c.crosses(to, dir, id) {
-				next += crossing
+				next += crossingCost
 			}
 			if isGoal {
 				next += g.cost
