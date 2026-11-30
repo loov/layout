@@ -76,21 +76,7 @@ func RecordRows(rec *Record) int {
 // lines of the label go on the middle rows, each a column in from the
 // sides. Without a label text draws the one of CornerDiamondSteps.
 func DiamondSteps(label string) int {
-	if label == "" {
-		return 1
-	}
-	lines := Lines(label)
-	inside := func(k, r int) int { return 4*min(r, 2*k-r) - 3 }
-	for k := 1; ; k++ {
-		top := k - (len(lines)-1)/2
-		fits := top >= 1
-		for i, line := range lines {
-			fits = fits && Columns(line.Text)+2 <= inside(k, top+i)
-		}
-		if fits {
-			return k
-		}
-	}
+	return diamondSteps(label, func(k, r int) int { return 4*min(r, 2*k-r) - 3 }, -1)
 }
 
 // CornerDiamondSteps returns the size k of the diamond that text draws
@@ -99,21 +85,7 @@ func DiamondSteps(label string) int {
 // r of the top half 4r columns wide inside, mirrored below, the lines of
 // the label on the middle rows, each a column in from the sides
 func CornerDiamondSteps(label string) int {
-	if label == "" {
-		return 1
-	}
-	lines := Lines(label)
-	inside := func(k, r int) int { return 4 * min(r, 2*k-1-r) }
-	for k := 1; ; k++ {
-		top := k - (len(lines)+1)/2
-		fits := top >= 1
-		for i, line := range lines {
-			fits = fits && Columns(line.Text)+2 <= inside(k, top+i)
-		}
-		if fits {
-			return k
-		}
-	}
+	return diamondSteps(label, func(k, r int) int { return 4 * min(r, 2*k-1-r) }, 1)
 }
 
 // StepDiamondSteps returns the size k of the diamond that text draws
@@ -124,13 +96,20 @@ func CornerDiamondSteps(label string) int {
 // the sides. Without a label it is the small one of 4 columns and 2 rows,
 // as the one CornerDiamondSteps sizes.
 func StepDiamondSteps(label string) int {
+	return diamondSteps(label, func(k, r int) int { return 4 * min(r, 2*k+1-r) }, -1)
+}
+
+// diamondSteps returns the least size k of a diamond whose row r is
+// inside(k, r) columns wide inside that fits the lines of label on its
+// middle rows, a column in from the sides; the lines start on row
+// k-(lines+lift)/2
+func diamondSteps(label string, inside func(k, r int) int, lift int) int {
 	if label == "" {
 		return 1
 	}
 	lines := Lines(label)
-	inside := func(k, r int) int { return 4 * min(r, 2*k+1-r) }
 	for k := 1; ; k++ {
-		top := k - (len(lines)-1)/2
+		top := k - (len(lines)+lift)/2
 		fits := top >= 1
 		for i, line := range lines {
 			fits = fits && Columns(line.Text)+2 <= inside(k, top+i)
