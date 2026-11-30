@@ -19,8 +19,7 @@ import (
 )
 
 var (
-	informat  = flag.String("S", "", "input format")
-	outformat = flag.String("T", "svg", "output format")
+	informat = flag.String("S", "", "input format")
 
 	verbose     = flag.Bool("v", false, "verbose output")
 	veryVerbose = flag.Bool("vv", false, "very-verbose output")
@@ -29,10 +28,16 @@ var (
 func info(format string, args ...any) {
 	if *verbose {
 		fmt.Fprintf(os.Stderr, format, args...)
-		if !strings.HasSuffix("\n", format) {
+		if !strings.HasSuffix(format, "\n") {
 			fmt.Fprint(os.Stderr, "\n")
 		}
 	}
+}
+
+// fail reports an error, whether verbose or not, and exits
+func fail(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, format+"\n", args...)
+	os.Exit(1)
 }
 
 func main() {
@@ -42,9 +47,9 @@ func main() {
 	output := flag.Arg(1)
 
 	if input == "" {
-		info("input is missing")
+		fmt.Fprintln(os.Stderr, "input is missing")
 		flag.Usage()
-		return
+		os.Exit(1)
 	}
 
 	*verbose = *verbose || *veryVerbose
@@ -59,24 +64,10 @@ func main() {
 		}
 	}
 
-	if output != "" {
-		*outformat = ""
-	}
-	if *outformat == "" {
-		// try to detect output format
-		switch strings.ToLower(filepath.Ext(output)) {
-		case ".svg":
-			*outformat = "svg"
-		default:
-			*outformat = "svg"
-		}
-	}
-
-	if *informat == "" || *outformat == "" {
-		info("unable to detect input or output format")
+	if *informat == "" {
+		fmt.Fprintln(os.Stderr, "unable to detect input format")
 		flag.Usage()
 		os.Exit(1)
-		return
 	}
 
 	var graphs []*layout.Graph
@@ -88,19 +79,16 @@ func main() {
 	case "dot":
 		graphs, err = dot.ParseFile(input)
 	default:
-		info("unknown input format %q", *informat)
+		fmt.Fprintf(os.Stderr, "unknown input format %q\n", *informat)
 		flag.Usage()
 		os.Exit(1)
-		return
 	}
 
 	if err != nil || len(graphs) == 0 {
 		if len(graphs) == 0 && err == nil {
 			err = errors.New("file doesn't contain graphs")
 		}
-		info("failed to parse %q: %v", input, err)
-		os.Exit(1)
-		return
+		fail("failed to parse %q: %v", input, err)
 	}
 
 	if len(graphs) != 1 {
@@ -215,9 +203,7 @@ func main() {
 	} else {
 		file, err := os.Create(output)
 		if err != nil {
-			info("unable to create file %q: %v", output, err)
-			os.Exit(1)
-			return
+			fail("unable to create file %q: %v", output, err)
 		}
 		defer file.Close()
 		out = file
@@ -226,9 +212,7 @@ func main() {
 	// there is no hier -> svg writer, dump the edge matrix
 	_, err = io.WriteString(out, graph.EdgeMatrixString())
 	if err != nil {
-		info("writing %q failed: %v", output, err)
-		os.Exit(1)
-		return
+		fail("writing %q failed: %v", output, err)
 	}
 
 	stop = time.Now()
