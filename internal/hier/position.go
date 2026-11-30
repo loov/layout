@@ -22,11 +22,11 @@ const (
 
 // Position assigns node centers: rows by rank height, columns by network
 // simplex when balanced and by Brandes-Köpf when aligned left or right.
-// With straighten, virtual nodes of long edges move so that the edges run
-// diagonally; orthogonal routing wants them where positioning aligns
-// them, in line with an end, to save bends. With fans, a balanced node
-// goes over the middle of its children, for edges that merge into a fork.
-func Position(graph *Graph, straighten, fans bool, align Align) {
+// Unless Graph.Ortho, virtual nodes of long edges move so that the edges
+// run diagonally; orthogonal routing wants them where positioning aligns
+// them, in line with an end, to save bends. With Graph.CenterFans, a
+// balanced node goes over the middle of its children.
+func Position(graph *Graph, align Align) {
 	PositionInitial(graph)
 	if len(graph.Nodes) == 0 {
 		return
@@ -39,15 +39,15 @@ func Position(graph *Graph, straighten, fans bool, align Align) {
 			node.Center.X = xs[node.ID]
 		}
 	default:
-		positionSimplex(graph, straighten, fans)
+		positionSimplex(graph)
 	}
 
-	if straighten {
+	if !graph.Ortho {
 		StraightenChains(graph)
 	}
 	flushLeft(graph)
 	AlignClusterBorders(graph)
-	if !straighten {
+	if graph.Ortho {
 		// lining borders up pushes nodes beside them aside, which
 		// would leave the chains out of line again
 		alignChains(graph)
@@ -375,16 +375,16 @@ func abs(x float32) float32 { return max(x, -x) }
 //
 // Many layouts can cost the same, such as with a node anywhere between
 // its two children; of those, simplex.balance moves towards the one that
-// centers nodes among their neighbors, see straighten in Position.
-func positionSimplex(graph *Graph, straighten, fans bool) {
+// centers nodes among their neighbors, see Graph.Ortho.
+func positionSimplex(graph *Graph) {
 	s, lft, rgt := positionGraph(graph)
 	s.run()
-	balanceTies(graph, s, straighten)
+	balanceTies(graph, s)
 	x := make([]float32, graph.NodeCount())
 	for _, node := range graph.Nodes {
 		x[node.ID] = float32(s.rank[node.ID])
 	}
-	if fans {
+	if graph.CenterFans {
 		centerFans(graph, x, float32(s.rank[lft]), float32(s.rank[rgt]))
 	}
 	for _, node := range graph.Nodes {
@@ -479,7 +479,7 @@ func positionGraph(graph *Graph) (s *simplex, lft, rgt int32) {
 // neighbors, as Diagnose measures unbalance, and by how straight edges
 // run: chains in line when edges are drawn through their bends, edges
 // upright when routed orthogonally
-func balanceTies(graph *Graph, s *simplex, straighten bool) {
+func balanceTies(graph *Graph, s *simplex) {
 	n := graph.NodeCount()
 	var at []int32
 	cost := func(node *Node) float32 {
@@ -498,7 +498,7 @@ func balanceTies(graph *Graph, s *simplex, straighten bool) {
 			total += abs(float32(x) - float32(at[lo]+at[hi])/2)
 		}
 
-		if straighten {
+		if !graph.Ortho {
 			if node.IsChainLink() {
 				total += chainWeight * abs(float32(2*x-s.rank[node.In[0].ID]-s.rank[node.Out[0].ID]))
 			}

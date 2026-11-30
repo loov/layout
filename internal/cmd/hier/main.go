@@ -160,7 +160,7 @@ func main() {
 	// TODO: add average, max, total edge length
 
 	done = stage("POSITIONING")
-	hier.Position(graph, true, false, hier.Balanced)
+	hier.Position(graph, hier.Balanced)
 	done()
 	// TODO: add average, max, total edge length
 

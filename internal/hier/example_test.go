@@ -32,7 +32,7 @@ func Example() {
 	}
 
 	// position nodes
-	Position(orderedGraph, true, false, Balanced)
+	Position(orderedGraph, Balanced)
 	positionedGraph := orderedGraph
 
 	for _, node := range positionedGraph.Nodes {

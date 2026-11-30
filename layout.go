@@ -1143,7 +1143,8 @@ func (c *hierComponent) position() {
 	if c.graphdef.Splines == SplinesOrtho || c.graphdef.ForText {
 		c.reserveSides()
 	}
-	hier.Position(c.graph, c.graphdef.Splines != SplinesOrtho, c.graphdef.MergeEdges, c.align)
+	c.graph.Ortho, c.graph.CenterFans = c.graphdef.Splines == SplinesOrtho, c.graphdef.MergeEdges
+	hier.Position(c.graph, c.align)
 	c.clearClusterLabels()
 	if c.graphdef.Splines != SplinesOrtho && !c.graphdef.ForText {
 		c.steepenRanks()

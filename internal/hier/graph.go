@@ -66,6 +66,14 @@ type Graph struct {
 	// straight. It suits orthogonal edges, which otherwise jog where the
 	// fields don't line up; diagonal edges and text drew worse with it.
 	AlignPorts bool
+	// Ortho tells positioning that edges are routed orthogonally: virtual
+	// nodes of long edges stay where positioning aligns them, in line
+	// with an end, to save bends, rather than moving so that the edges
+	// run diagonally, see Position.
+	Ortho bool
+	// CenterFans makes balanced positioning put a node over the middle of
+	// its children, for edges that merge into a fork, see centerFans.
+	CenterFans bool
 
 	// scratch buffers of bilayerCrossings
 	crossEdges []crossEdge

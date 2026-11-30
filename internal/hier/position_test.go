@@ -21,7 +21,8 @@ func TestPositionAlignPorts(t *testing.T) {
 		Rank(graph)
 		AddVirtuals(graph)
 		OrderRanks(graph)
-		Position(graph, false, false, Balanced)
+		graph.Ortho = true
+		Position(graph, Balanced)
 
 		// the ends at -20 on a and the middle of b
 		got := (a.Center.X - 20) - b.Center.X
@@ -131,7 +132,8 @@ func TestAlignChainsAfterClusterBorders(t *testing.T) {
 				node.Radius.X = 4
 			}
 		}
-		Position(graph, false, false, Balanced)
+		graph.Ortho = true
+		Position(graph, Balanced)
 
 		xs := make([]float32, len(graph.Nodes))
 		for k, node := range graph.Nodes {
