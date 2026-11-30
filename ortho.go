@@ -339,6 +339,11 @@ func slotEnds(graph *lgraph, pad Length, pack bool) (arcEnds []*ledge) {
 	return arcEnds
 }
 
+// straightWeight is the weight of an end that keeps its straight x, see
+// slotSide: high enough that separate moves it only when the others
+// cannot make room
+const straightWeight = 1e9
+
 // slotSide moves the ends in list, on side k, to their slots
 func slotSide(graph *lgraph, k nodeSide, list []slotEnd, parallel map[[2]*lnode]int, pad Length, pack bool) {
 	input := make(map[*ledge]int, len(list))
@@ -346,8 +351,56 @@ func slotSide(graph *lgraph, k nodeSide, list []slotEnd, parallel map[[2]*lnode]
 		input[e.edge] = i
 	}
 	slices.SortStableFunc(list, func(a, b slotEnd) int { return cmp.Compare(a.towards, b.towards) })
+	list, followers := mergedFollowers(graph, list)
+	slices.SortStableFunc(list, func(a, b slotEnd) int { return cmp.Compare(a.towards, b.towards) })
+	pairOrder(list, input, parallel)
+	slots := newSideSlots(graph, k.node, len(list), pad, pack)
 
-	// merged ends take one slot a group, that of its middle end
+	// ends whose route already runs straight across the side keep
+	// that x, so the edge needs no jog; the rest take the slots, and so
+	// do merged ends, which fork from their slot. In text, edges
+	// between the same nodes take slots too, as their middle one runs
+	// straight but often between two cells.
+	want := make([]Length, len(list))
+	weight := make([]float64, len(list))
+	for i, e := range list {
+		want[i] = slots.at(i)
+		weight[i] = 1
+		if graph.ForText && parallel[unorderedNodes(e.edge)] > 1 {
+			continue
+		}
+		if (e.towards-e.x).Abs() < 0.01 && e.towards >= slots.lo && e.towards <= slots.hi && len(followers[e.edge]) == 0 {
+			want[i] = e.towards
+			weight[i] = straightWeight
+		}
+	}
+
+	order := assignSlots(graph, list, want, weight, slots)
+	o := &graph.ortho
+	o.list = permute(o.list, list, order)
+	o.want = permute(o.want, want, order)
+	o.weight = permute(o.weight, weight, order)
+	list = o.list
+	want = o.want
+	weight = o.weight
+	o.slots = separate(o.slots, want, weight, slots.spacing, slots.lo, slots.hi)
+	xs := o.slots
+	for i, e := range list {
+		if weight[i] == straightWeight && (xs[i]-want[i]).Abs() < slots.spacing/1e3 {
+			xs[i] = want[i] // undo rounding, the run must stay exactly vertical
+		}
+		p := k.node.outlineAt(xs[i], k.bottom)
+		for _, f := range append([]slotEnd{e}, followers[e.edge]...) {
+			f.edge.setEnd(f.start, p)
+		}
+	}
+}
+
+// mergedFollowers takes the merged ends out of list but one a group,
+// that of its middle end, which takes the slot of the group; the others
+// follow it. Groups go after the ends that don't merge, in the order of
+// their first end.
+func mergedFollowers(graph *lgraph, list []slotEnd) ([]slotEnd, map[*ledge][]slotEnd) {
 	followers := map[*ledge][]slotEnd{}
 	groups := map[int][]slotEnd{}
 	var ids []int // the groups in the order of their first end
@@ -367,12 +420,14 @@ func slotSide(graph *lgraph, k nodeSide, list []slotEnd, parallel map[[2]*lnode]
 		followers[mid.edge] = slices.Delete(group, len(group)/2, len(group)/2+1)
 		list = append(list, mid)
 	}
+	return list, followers
+}
 
-	slices.SortStableFunc(list, func(a, b slotEnd) int { return cmp.Compare(a.towards, b.towards) })
-
-	// edges between the same nodes take the places they sorted to in
-	// the order of the edges, the same at both ends; sorted by where
-	// earlier routes left them, they could swap and cross between
+// pairOrder puts the ends of edges between the same nodes in list in the
+// places they sorted to, in the order of the edges, input, the same at
+// both ends; sorted by where earlier routes left them, they could swap
+// and cross between
+func pairOrder(list []slotEnd, input map[*ledge]int, parallel map[[2]*lnode]int) {
 	pairs := map[[2]*lnode][]int{}
 	for i, e := range list {
 		if pair := unorderedNodes(e.edge); parallel[pair] > 1 {
@@ -389,55 +444,59 @@ func slotSide(graph *lgraph, k nodeSide, list []slotEnd, parallel map[[2]*lnode]
 			list[i] = ends[j]
 		}
 	}
+}
 
-	// slots evenly spread around the center, or packed from the left
-	// an edge padding apart; outside text a track apart, as the edges
-	// keep that further on, which would jog them right off the node
-	n := Length(len(list))
+// sideSlots are the slots of n ends on a side of a node: evenly spread
+// around the center, or packed from the left an edge padding apart,
+// spacing apart and within lo and hi
+type sideSlots struct {
+	center, lo, hi, spacing Length
+	n                       int
+	packed                  bool
+}
+
+// newSideSlots returns the slots of n ends on a side of node. Outside
+// text they are a track apart, as the edges keep that further on, which
+// would jog them right off the node.
+func newSideSlots(graph *lgraph, node *lnode, n int, pad Length, pack bool) sideSlots {
 	step, packed := 2*pad, pad
 	if !graph.ForText {
 		step, packed = max(step, graph.trackSpace()), graph.trackSpace()
 	}
-	spacing := min(step, 2*k.node.Radius.X/(n+1))
-	center, reach := k.node.Center.X, k.node.Radius.X-spacing/2
-	lo, hi := center-reach, center+reach
-	slot := func(i int) Length { return center + centeredOffset(i, len(list), spacing) }
+	s := sideSlots{center: node.Center.X, n: n, packed: pack}
+	s.spacing = min(step, 2*node.Radius.X/(Length(n)+1))
+	reach := node.Radius.X - s.spacing/2
+	s.lo, s.hi = s.center-reach, s.center+reach
 	if pack {
-		inset := min(pad, k.node.Radius.X)
-		lo, hi = center-k.node.Radius.X+inset, center+k.node.Radius.X-inset
-		spacing = packed
+		inset := min(pad, node.Radius.X)
+		s.lo, s.hi = s.center-node.Radius.X+inset, s.center+node.Radius.X-inset
+		s.spacing = packed
 		if n > 1 {
-			spacing = min(packed, (hi-lo)/(n-1))
-		}
-		slot = func(i int) Length { return lo + Length(i)*spacing }
-	}
-
-	// ends whose route already runs straight across the side keep
-	// that x, so the edge needs no jog; the rest take the slots, and so
-	// do merged ends, which fork from their slot. In text, edges
-	// between the same nodes take slots too, as their middle one runs
-	// straight but often between two cells.
-	want := make([]Length, len(list))
-	weight := make([]float64, len(list))
-	for i, e := range list {
-		want[i] = slot(i)
-		weight[i] = 1
-		if graph.ForText && parallel[unorderedNodes(e.edge)] > 1 {
-			continue
-		}
-		if (e.towards-e.x).Abs() < 0.01 && e.towards >= lo && e.towards <= hi && len(followers[e.edge]) == 0 {
-			want[i] = e.towards
-			weight[i] = 1e9
+			s.spacing = min(packed, (s.hi-s.lo)/(Length(n)-1))
 		}
 	}
+	return s
+}
 
-	// a straight end of edges merged at their other end takes the slot
-	// nearest it, and the rest the other slots in order: an end heading
-	// past it crosses its line rather than push it off it, where the
-	// merged edges run on together and the end would come in along them
+// at returns where slot i is
+func (s sideSlots) at(i int) Length {
+	if s.packed {
+		return s.lo + Length(i)*s.spacing
+	}
+	return s.center + centeredOffset(i, s.n, s.spacing)
+}
+
+// assignSlots returns the ends of list in the order of the slots they
+// take, the index of the end in each slot. A straight end of edges
+// merged at their other end takes the slot nearest it, and the rest the
+// other slots in order: an end heading past it crosses its line rather
+// than push it off it, where the merged edges run on together and the
+// end would come in along them. The ends that don't keep their straight
+// x want their slot.
+func assignSlots(graph *lgraph, list []slotEnd, want []Length, weight []float64, slots sideSlots) []int {
 	firm := func(i int) bool {
 		// merged at the other end
-		return weight[i] > 1 && graph.mergeGroup(list[i].edge, !list[i].start) != 0
+		return weight[i] == straightWeight && graph.mergeGroup(list[i].edge, !list[i].start) != 0
 	}
 	at := make([]int, len(list))
 	taken := make([]bool, len(list))
@@ -447,7 +506,7 @@ func slotSide(graph *lgraph, k nodeSide, list []slotEnd, parallel map[[2]*lnode]
 		}
 		best := -1
 		for j := range list {
-			if !taken[j] && (best < 0 || (slot(j)-want[i]).Abs() < (slot(best)-want[i]).Abs()) {
+			if !taken[j] && (best < 0 || (slots.at(j)-want[i]).Abs() < (slots.at(best)-want[i]).Abs()) {
 				best = j
 			}
 		}
@@ -463,8 +522,8 @@ func slotSide(graph *lgraph, k nodeSide, list []slotEnd, parallel map[[2]*lnode]
 			}
 			at[i] = j
 			taken[j] = true
-			if weight[i] == 1 {
-				want[i] = slot(j)
+			if weight[i] != straightWeight {
+				want[i] = slots.at(j)
 			}
 		}
 	}
@@ -473,24 +532,7 @@ func slotSide(graph *lgraph, k nodeSide, list []slotEnd, parallel map[[2]*lnode]
 	for i := range order {
 		order[at[i]] = i
 	}
-	o := &graph.ortho
-	o.list = permute(o.list, list, order)
-	o.want = permute(o.want, want, order)
-	o.weight = permute(o.weight, weight, order)
-	list = o.list
-	want = o.want
-	weight = o.weight
-	o.slots = separate(o.slots, want, weight, spacing, lo, hi)
-	xs := o.slots
-	for i, e := range list {
-		if weight[i] > 1 && (xs[i]-want[i]).Abs() < spacing/1e3 {
-			xs[i] = want[i] // undo rounding, the run must stay exactly vertical
-		}
-		p := k.node.outlineAt(xs[i], k.bottom)
-		for _, f := range append([]slotEnd{e}, followers[e.edge]...) {
-			f.edge.setEnd(f.start, p)
-		}
-	}
+	return order
 }
 
 // outlineAt returns the point on the node outline at x, on its bottom or
