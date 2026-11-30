@@ -310,7 +310,7 @@ func cellRunes(s string) []rune {
 	return runes
 }
 
-// hold keeps lines out of the cell at x, y, see free
+// hold keeps lines out of the cell at x, y, see blankCell
 func (c *canvas) hold(x, y int) {
 	if p := c.at(x, y); p != nil {
 		p.keep = true

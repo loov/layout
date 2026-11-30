@@ -39,7 +39,7 @@ func mergeRows(g grid) (grid, bool) {
 			for x := range g[end.r] {
 				for _, dx := range []int{1, -1, 2, -2, 3, -3} {
 					var ok bool
-					moves, ok = slide(moves, g, end.r, x, end.dir, dx)
+					moves, ok = slideTurn(moves, g, end.r, x, end.dir, dx)
 					// the rows merge cell by cell, so a slide that leaves
 					// the cell they don't merge at as it is can't help
 					if !ok || !slices.ContainsFunc(moves, func(m move) bool { return m.x == stuck && (m.r == r || m.r == r+1) }) {
@@ -72,7 +72,7 @@ func mergeRows(g grid) (grid, bool) {
 }
 
 // straighten takes the first step of a line aside out, sliding the line
-// before or after it over, see slide. It returns whether it took one out.
+// before or after it over, see slideTurn. It returns whether it took one out.
 func straighten(g grid) bool {
 	var moves []move
 	for r, row := range g {
@@ -90,7 +90,7 @@ func straighten(g grid) bool {
 			}
 			for _, from := range []struct{ x, dx int }{{x, end - x}, {end, x - end}} {
 				var ok bool
-				if moves, ok = slide(moves, g, r, from.x, g[r][from.x].lines&(up|down), from.dx); ok {
+				if moves, ok = slideTurn(moves, g, r, from.x, g[r][from.x].lines&(up|down), from.dx); ok {
 					for _, m := range moves {
 						g[m.r][m.x] = m.c
 					}
@@ -109,13 +109,13 @@ type move struct {
 	c    cell
 }
 
-// slide returns the cells, in moves' storage, that move the line leaving the turn at r, x
+// slideTurn returns the cells, in moves' storage, that move the line leaving the turn at r, x
 // toward dir shift cells over, along with the runs it turns from at both
 // ends, or into an arrowhead or a port on a box at the far end, which
 // moves along the box. The line moves only through blanks, of one edge, and its runs
 // only grow over blanks and shrink over themselves.
-func slide(moves []move, g grid, r, x int, dir uint8, shift int) ([]move, bool) {
-	blank := func(r, x int) bool { c := g.at(r, x); return c != nil && free(*c) }
+func slideTurn(moves []move, g grid, r, x int, dir uint8, shift int) ([]move, bool) {
+	blank := func(r, x int) bool { c := g.at(r, x); return c != nil && blankCell(*c) }
 	solid := func(r, x int) bool { c := g.at(r, x); return c != nil && c.solid }
 	turn := g.at(r, x)
 	if turn == nil || turn.lines&dir == 0 || !isTurn(turn.lines) {
@@ -412,8 +412,8 @@ func (u *unjogger) oldArms(p point) uint8 {
 	return 0
 }
 
-// corners returns how many of dirs turn
-func corners(dirs []uint8) (n int) {
+// countTurns returns how many of dirs turn
+func countTurns(dirs []uint8) (n int) {
 	for _, d := range dirs {
 		if !isStraight(d) {
 			n++
@@ -448,8 +448,8 @@ func (u *unjogger) reroute(in uint8, old []point, again bool, path []point, dirs
 func (u *unjogger) markOld(in uint8, old []point) {
 	u.oldTry = u.mk.try
 	u.olds = u.olds[:0]
-	u.armsPath, u.armsDirs = route(u.armsPath, u.armsDirs, in, down, old...)
-	u.oldCorners = corners(u.oldDirs)
+	u.armsPath, u.armsDirs = tracePath(u.armsPath, u.armsDirs, in, down, old...)
+	u.oldCorners = countTurns(u.oldDirs)
 	for i, p := range old {
 		if m := u.markAt(p); m != nil {
 			if m.old != u.oldTry {
@@ -506,7 +506,7 @@ func (u *unjogger) accepts(path []point, dirs []uint8) bool {
 			continue
 		}
 		across := dirs[i] == up|down && q.r == '─' || dirs[i] == left|right && q.r == '│'
-		if q.solid || !free(*q) && !across {
+		if q.solid || !blankCell(*q) && !across {
 			return false
 		}
 		if across {
@@ -521,7 +521,7 @@ func (u *unjogger) accepts(path []point, dirs []uint8) bool {
 		}
 	}
 
-	return cmp.Compare(added, removed) < 0 || added == removed && corners(dirs) < u.oldCorners
+	return cmp.Compare(added, removed) < 0 || added == removed && countTurns(dirs) < u.oldCorners
 }
 
 // draw clears the old line, but for the lines it crossed, and draws the
@@ -588,8 +588,8 @@ func (u *unjogger) jog(r, c int) (moved bool) {
 				continue
 			}
 			end := point{c2, mid.Y}
-			u.oldPath, u.oldDirs = route(u.oldPath, u.oldDirs, back, down, first, point{b, r}, mid, end)
-			u.newPath, u.newDirs = route(u.newPath, u.newDirs, back, down, first, point{c2, r}, end)
+			u.oldPath, u.oldDirs = tracePath(u.oldPath, u.oldDirs, back, down, first, point{b, r}, mid, end)
+			u.newPath, u.newDirs = tracePath(u.newPath, u.newDirs, back, down, first, point{c2, r}, end)
 			if u.reroute(back, u.oldPath, false, u.newPath, u.newDirs, nil) {
 				moved = true
 			}
@@ -609,13 +609,13 @@ func (u *unjogger) jog(r, c int) (moved bool) {
 		if !turns {
 			end, out = point{c2 - dir, mid.Y}, rowDir(dir)
 		}
-		u.oldPath, u.oldDirs = route(u.oldPath, u.oldDirs, up, out, top, point{b, r}, mid, end)
+		u.oldPath, u.oldDirs = tracePath(u.oldPath, u.oldDirs, up, out, top, point{b, r}, mid, end)
 		vias := []point{{c, mid.Y}, {c2, r}}
 		if !turns {
 			vias = vias[:1] // the run goes on along the lower row
 		}
 		for i, via := range vias {
-			u.newPath, u.newDirs = route(u.newPath, u.newDirs, up, out, top, via, end)
+			u.newPath, u.newDirs = tracePath(u.newPath, u.newDirs, up, out, top, via, end)
 			if u.reroute(up, u.oldPath, i > 0, u.newPath, u.newDirs, nil) {
 				moved = true
 				break
@@ -640,8 +640,8 @@ func (u *unjogger) jog(r, c int) (moved bool) {
 		return false
 	}
 	head := *u.at(mid)
-	u.oldPath, u.oldDirs = route(u.oldPath, u.oldDirs, up, down, top, point{b, r}, mid)
-	u.newPath, u.newDirs = route(u.newPath, u.newDirs, up, down, top, point{c, mid.Y})
+	u.oldPath, u.oldDirs = tracePath(u.oldPath, u.oldDirs, up, down, top, point{b, r}, mid)
+	u.newPath, u.newDirs = tracePath(u.newPath, u.newDirs, up, down, top, point{c, mid.Y})
 	if u.reroute(up, u.oldPath, false, u.newPath, u.newDirs, &head) {
 		moved = true
 	}
@@ -661,7 +661,7 @@ func (u *unjogger) slide(r, c int) (moved bool) {
 		first--
 	}
 	last := u.g.bottom(point{b, r}) - 1
-	u.oldPath, u.oldDirs = route(u.oldPath, u.oldDirs, up, down, point{c, first}, top, point{b, r}, point{b, last})
+	u.oldPath, u.oldDirs = tracePath(u.oldPath, u.oldDirs, up, down, point{c, first}, top, point{b, r}, point{b, last})
 
 	// a line that crosses none can't cross fewer
 	if !slices.ContainsFunc(u.oldPath, func(p point) bool { q := u.at(p); return q != nil && isCrossing(q.r) }) {
@@ -672,7 +672,7 @@ func (u *unjogger) slide(r, c int) (moved bool) {
 		if row == r {
 			continue
 		}
-		u.newPath, u.newDirs = route(u.newPath, u.newDirs, up, down, point{c, first}, point{c, row}, point{b, row}, point{b, last})
+		u.newPath, u.newDirs = tracePath(u.newPath, u.newDirs, up, down, point{c, first}, point{c, row}, point{b, row}, point{b, last})
 		if u.reroute(up, u.oldPath, again, u.newPath, u.newDirs, nil) {
 			moved = true
 			break
@@ -731,10 +731,10 @@ func (g grid) bottom(p point) int {
 	return r
 }
 
-// route returns the cells along the points, with the arms of each in
+// tracePath returns the cells along the points, with the arms of each in
 // the line: in into the first, out out of the last; they are in the
 // storage of path and dirs
-func route(path []point, dirs []uint8, in, out uint8, points ...point) ([]point, []uint8) {
+func tracePath(path []point, dirs []uint8, in, out uint8, points ...point) ([]point, []uint8) {
 	n := 1
 	for i := 1; i < len(points); i++ {
 		n += points[i].dist(points[i-1])
@@ -784,7 +784,7 @@ func route(path []point, dirs []uint8, in, out uint8, points ...point) ([]point,
 	return path, dirs
 }
 
-// free reports whether c is an empty cell that a line can be drawn in
-func free(c cell) bool {
+// blankCell reports whether c is an empty cell that a line can be drawn in
+func blankCell(c cell) bool {
 	return c.r == ' ' && c.bg == 0 && !c.keep && !c.glue && c.need == 0 && c.label == 0
 }

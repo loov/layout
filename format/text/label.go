@@ -528,7 +528,7 @@ func hug(g grid, owners []edgeID) {
 				return false // the blanks of the label itself
 			}
 			c := g.at(p.Y, p.X)
-			return c == nil || !free(*c) && !c.glue || c.solid
+			return c == nil || !blankCell(*c) && !c.glue || c.solid
 		})
 	}
 
