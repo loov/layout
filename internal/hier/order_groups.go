@@ -223,9 +223,7 @@ func (g *groupMover) try(group Nodes, reorder func(rank Nodes)) bool {
 
 	set := func(i int) {
 		for _, c := range g.changed {
-			layer := graph.ByRank[c[i][0].Rank]
-			copy(layer, c[i])
-			layer.assignPos()
+			graph.setLayer(c[i])
 		}
 	}
 

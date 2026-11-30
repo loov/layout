@@ -121,6 +121,14 @@ func saveOrder(graph *Graph) []Nodes {
 	return saved
 }
 
+// setLayer puts the nodes of a rank in the order of nodes, such as one
+// saved before a move that didn't help
+func (graph *Graph) setLayer(nodes Nodes) {
+	layer := graph.ByRank[nodes[0].Rank]
+	copy(layer, nodes)
+	layer.assignPos()
+}
+
 // OrderRanksDepthFirst reorders based on depth first traverse
 func OrderRanksDepthFirst(graph *Graph) {
 	if len(graph.ByRank) == 0 {

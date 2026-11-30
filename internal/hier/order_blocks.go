@@ -200,10 +200,8 @@ func (m *blockMover) move(block Nodes) bool {
 	if graph.rangeCrossings(lo, hi) < before {
 		return true
 	}
-	for i, b := range block {
-		layer := graph.ByRank[b.Rank]
-		copy(layer, m.before[i])
-		layer.assignPos()
+	for i := range block {
+		graph.setLayer(m.before[i])
 	}
 	return false
 }
