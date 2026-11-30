@@ -1,0 +1,285 @@
+package layout
+
+import (
+	"slices"
+
+	"github.com/loov/layout/internal/hier"
+)
+
+// build constructs the hierarchical graph with its rank constraints
+func (c *hierComponent) build() {
+	c.graph = &hier.Graph{}
+	for _, nodedef := range c.graphdef.Nodes {
+		node := c.graph.AddNode()
+		c.nodes[nodedef] = node.ID
+		c.reverse[node.ID] = nodedef
+		node.Label = nodedef.ID
+	}
+
+	// parallel edges with the same ends share one hierarchical edge,
+	// which weighs as much as all of them, so that ordering keeps the
+	// others off the bundle; the longest wins. Edges to other ports of
+	// the nodes keep their own, which find their ports, see fieldPorts.
+	type ends struct {
+		from, to           *lnode
+		fromField, toField string
+		fromPort, toPort   Compass
+	}
+	seen := map[ends]int{} // the parallel edge of the first with those ends
+	added := map[[2]hier.ID]int{}
+	c.added = added
+	drawn := map[[2]hier.ID]bool{}
+	for _, edge := range c.graphdef.Edges {
+		from, to := c.hends(edge)
+		if pair := [2]hier.ID{from.ID, to.ID}; edge.Invisible && !drawn[pair] {
+			if c.graph.Unseen == nil {
+				c.graph.Unseen = map[[2]hier.ID]bool{}
+			}
+			c.graph.Unseen[pair] = true
+		} else {
+			drawn[pair] = true
+			delete(c.graph.Unseen, pair)
+		}
+		k := ends{edge.From, edge.To, edge.FromField, edge.ToField, edge.FromPort, edge.ToPort}
+		if n, ok := seen[k]; ok {
+			c.parallel[edge] = n
+			c.graph.SetWeight(from, to, c.graph.Weight(from, to)+float32(edge.Weight))
+			c.graph.SetMinLen(from, to, max(int32(edge.MinLen), c.graph.MinLen(from, to)))
+			continue
+		}
+		pair := [2]hier.ID{from.ID, to.ID}
+		seen[k] = added[pair]
+		c.parallel[edge] = added[pair]
+		added[pair]++
+		if slices.Contains(from.Out, to) {
+			c.graph.AddEdge(from, to) // weighs as the first
+		} else {
+			c.graph.AddWeightedEdge(from, to, float32(edge.Weight))
+		}
+		c.graph.SetMinLen(from, to, max(int32(edge.MinLen), c.graph.MinLen(from, to)))
+	}
+
+	// edges whose ends are pinned to the sides facing back up the ranks
+	// run up them, see sidePull
+	pull := map[[2]hier.ID]int{}
+	for _, edge := range c.graphdef.Edges {
+		if p := edge.sidePull(); p != 0 && !edge.loop() {
+			from, to := c.hends(edge)
+			pull[[2]hier.ID{from.ID, to.ID}] += p
+		}
+	}
+	for pair, p := range pull {
+		if p < 0 {
+			if c.graph.Backward == nil {
+				c.graph.Backward = map[[2]hier.ID]bool{}
+			}
+			c.graph.Backward[pair] = true
+		}
+	}
+
+	if c.graphdef.Splines == SplinesOrtho {
+		c.placeFeedback()
+	}
+
+	for _, nodedef := range c.graphdef.MinRank {
+		c.graph.MinRank.Append(c.hnode(nodedef))
+	}
+	for _, nodedef := range c.graphdef.MaxRank {
+		c.graph.MaxRank.Append(c.hnode(nodedef))
+	}
+	for _, group := range c.graphdef.SameRank {
+		var members hier.Nodes
+		for _, nodedef := range group {
+			members = append(members, c.hnode(nodedef))
+		}
+		c.graph.SameRank = append(c.graph.SameRank, members)
+	}
+	c.hangBefore()
+}
+
+// hangBefore ranks a part that hangs from a net, see hangingPort, before
+// the node that doesn't turn that the net leads to from the node its edge
+// comes from, when that one doesn't turn either: the part hangs off the
+// wire between them, as a pull-up off the line from a net label to a
+// chip, rather than a rank past the label, among the wires that leave
+// the chip. The edges that keep it there only rank, see rank.
+func (c *hierComponent) hangBefore() {
+	leads := map[*lnode]map[string]*lnode{}
+	fields := map[*lnode][]string{} // see hangingPort
+	for _, edge := range c.graphdef.Edges {
+		if edge.loop() {
+			continue
+		}
+		fields[edge.From] = append(fields[edge.From], edge.FromField)
+		fields[edge.To] = append(fields[edge.To], edge.ToField)
+		if netEdge(&edge.Edge) && edge.To.Turns == 0 && edge.ToField != "" {
+			if leads[edge.From] == nil {
+				leads[edge.From] = map[string]*lnode{}
+			}
+			leads[edge.From][edge.Net] = edge.To
+		}
+	}
+	for _, edge := range c.graphdef.Edges {
+		to := leads[edge.From][edge.Net]
+		if !netEdge(&edge.Edge) || edge.From.Turns != 0 || edge.To.Turns == 0 || to == nil {
+			continue
+		}
+		if hangingPort(&c.graphdef.Graph, edge.To.def, fields[edge.To]) == "" {
+			continue
+		}
+		c.hangs = append(c.hangs, [2]*hier.Node{c.hnode(edge.To), c.hnode(to)})
+	}
+}
+
+// rank removes cycles, assigns nodes to ranks and adds virtual nodes
+// along the edges that cross ranks
+func (c *hierComponent) rank() {
+	// parts that hang rank before a node, see hangBefore, by edges that
+	// cost nothing and go after ranking
+	c.hangs = slices.DeleteFunc(c.hangs, func(h [2]*hier.Node) bool {
+		return slices.Contains(h[0].Out, h[1]) || slices.Contains(h[1].Out, h[0])
+	})
+	for _, h := range c.hangs {
+		c.graph.AddWeightedEdge(h[0], h[1], 0)
+	}
+
+	// remove cycles
+	hier.Decycle(c.graph)
+
+	// assign nodes to ranks
+	hier.RankWith(c.graph, !c.opts.NoRankBalance)
+	for _, h := range c.hangs {
+		for _, e := range [][2]*hier.Node{h, {h[1], h[0]}} {
+			if slices.Contains(e[0].Out, e[1]) {
+				e[0].Out.Remove(e[1])
+				e[1].In.Remove(e[0])
+				c.graph.SetWeight(e[0], e[1], 1)
+			}
+		}
+	}
+	c.leadFeedback()
+
+	// labeled edges need a virtual node to hang the label on; doubling the
+	// ranks guarantees every edge has one in the middle
+	if slices.ContainsFunc(c.graphdef.Edges, func(edge *ledge) bool { return edge.Label != "" && !edge.loop() }) {
+		hier.DoubleRanks(c.graph)
+	}
+
+	for _, edge := range c.graphdef.Edges {
+		edge.flat = c.hnode(edge.From).Rank == c.hnode(edge.To).Rank
+	}
+
+	c.unmergeReversed()
+
+	// create virtual nodes
+	hier.AddVirtuals(c.graph)
+	hier.TraceEdges(c.graph)
+}
+
+// unmergeReversed gives the edges that decycling merged back their own
+// chains: an edge reversed to break a cycle merges into the edges the
+// other way between its nodes, but it starts and ends elsewhere on them,
+// at its own fields, so it runs and is ordered on its own; parallel edges
+// to different fields likewise. The reversed come after the others, see
+// hierEdge.
+func (c *hierComponent) unmergeReversed() {
+	for _, src := range c.graph.Nodes {
+		for _, dst := range slices.Clone(src.Out) {
+			want := c.added[[2]hier.ID{src.ID, dst.ID}] + c.added[[2]hier.ID{dst.ID, src.ID}]
+			for have := countOf(src.Out, dst); have < want; have++ {
+				c.graph.AddEdge(src, dst)
+			}
+		}
+	}
+}
+
+// countOf returns how many times node is in nodes
+func countOf(nodes hier.Nodes, node *hier.Node) int {
+	n := 0
+	for _, x := range nodes {
+		if x == node {
+			n++
+		}
+	}
+	return n
+}
+
+// hnode returns the hierarchical node of node
+func (c *hierComponent) hnode(node *lnode) *hier.Node { return c.graph.Nodes[c.nodes[node]] }
+
+// hends returns the hierarchical nodes at the ends of edge
+func (c *hierComponent) hends(edge *ledge) (from, to *hier.Node) {
+	return c.hnode(edge.From), c.hnode(edge.To)
+}
+
+// besideOnRank reports whether a and b are next to each other on a rank
+func besideOnRank(a, b *hier.Node) bool {
+	return a.Rank == b.Rank && posApart(a, b) == 1
+}
+
+// posApart returns how many places apart a and b are on their ranks
+func posApart(a, b *hier.Node) int {
+	return max(a.Pos-b.Pos, b.Pos-a.Pos)
+}
+
+// hierEdge returns the hierarchical edge that edge runs as, and whether
+// it runs backward, see hier.Graph.EdgeBetween
+func (c *hierComponent) hierEdge(edge *ledge) (*hier.Edge, bool) {
+	from, to := c.hends(edge)
+	e, reversed := c.graph.EdgeBetween(from, to, c.parallel[edge])
+	if reversed {
+		// after the edges that run the other way, see unmergeReversed
+		e, _ = c.graph.EdgeBetween(from, to, c.added[[2]hier.ID{to.ID, from.ID}]+c.parallel[edge])
+	}
+	return e, reversed
+}
+
+// addClusters adds the borders of the clusters
+func (c *hierComponent) addClusters() {
+	for _, clusterdef := range c.graphdef.Clusters {
+		cluster := &hier.Cluster{}
+		if clusterdef.Label != "" && !c.graphdef.RankDir.Sideways() {
+			// room for the label across the top, with padding beside it;
+			// sideways the label runs along the ranks, see labelSpan
+			// across the borders, which the box keeps half of
+			cluster.MinWidth = float32(c.labelSpan(clusterdef) + c.graphdef.EdgePadding)
+		}
+		for _, nodedef := range clusterdef.Nodes {
+			cluster.Members.Append(c.hnode(nodedef))
+		}
+		c.clusters[clusterdef] = cluster
+		c.graph.Clusters = append(c.graph.Clusters, cluster)
+	}
+
+	for clusterdef, cluster := range c.clusters {
+		cluster.Parent = c.clusters[clusterdef.Parent]
+	}
+	hier.AddClusterBorders(c.graph)
+}
+
+// order orders the nodes in ranks, finds the middle virtual node of every
+// labeled edge, which carries the labels, and merges edges
+func (c *hierComponent) order() {
+	c.graph.ShiftClusters = c.graphdef.Splines != SplinesOrtho
+	hier.OrderRanksN(c.graph, c.opts.OrderIterations, c.opts.OrderGroups)
+
+	// the middle virtual node of every labeled edge carries its labels
+	for _, edge := range c.graphdef.Edges {
+		if edge.Label == "" || edge.loop() {
+			continue
+		}
+		if e, _ := c.hierEdge(edge); e != nil && len(e.Chain) > 0 {
+			mid := e.Chain[len(e.Chain)/2]
+			c.labelNode[mid] = append(c.labelNode[mid], edge)
+		}
+	}
+
+	if c.graphdef.MergeEdges && c.graphdef.Splines == SplinesOrtho {
+		// the edges of nets run as trees instead, see netStars
+		others := slices.DeleteFunc(slices.Clone(c.graphdef.Edges), func(edge *ledge) bool { return edge.Net != "" })
+		mergeEdges(c.graphdef.merged, others, func(node *lnode) int { return c.hnode(node).Rank })
+	}
+	if c.graphdef.Splines == SplinesOrtho {
+		c.netStars()
+	}
+}
