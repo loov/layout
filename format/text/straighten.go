@@ -422,32 +422,31 @@ func countTurns(dirs []uint8) (n int) {
 	return n
 }
 
-// reroute moves a line from the old cells to the new ones, both with the
-// arm in into the first, ending in head when it is set, if it can and the
-// new line has fewer crossings, or as many and fewer corners; again tries
-// another new line for the old of the try before
-func (u *unjogger) reroute(in uint8, old []point, again bool, path []point, dirs []uint8, head *cell) bool {
+// reroute moves the line from oldPath, see markOld, to newPath, ending in
+// head when it is set, if it can and the new line has fewer crossings, or
+// as many and fewer corners
+func (u *unjogger) reroute(head *cell) bool {
 	u.mk.try++
-	if !again {
-		u.markOld(in, old)
-	}
-	for _, p := range path {
+	for _, p := range u.newPath {
 		if m := u.markAt(p); m != nil {
 			m.new = u.mk.try
 		}
 	}
-	if !u.accepts(path, dirs) {
+	if !u.accepts(u.newPath, u.newDirs) {
 		return false
 	}
-	u.draw(old, path, dirs, head)
+	u.draw(u.oldPath, u.newPath, u.newDirs, head)
 	return true
 }
 
-// markOld marks old as the line of this try, with its arms, and notes
-// which of its cells have a label beside them and which are crossings
-func (u *unjogger) markOld(in uint8, old []point) {
+// markOld marks oldPath, with the arm in into its first cell, as the old
+// line of the tries of reroute that follow, with its arms, and notes which
+// of its cells have a label beside them and which are crossings
+func (u *unjogger) markOld(in uint8) {
+	u.mk.try++
 	u.oldTry = u.mk.try
 	u.olds = u.olds[:0]
+	old := u.oldPath
 	u.armsPath, u.armsDirs = tracePath(u.armsPath, u.armsDirs, in, down, old...)
 	u.oldCorners = countTurns(u.oldDirs)
 	for i, p := range old {
@@ -590,7 +589,8 @@ func (u *unjogger) jog(r, c int) (moved bool) {
 			end := point{c2, mid.Y}
 			u.oldPath, u.oldDirs = tracePath(u.oldPath, u.oldDirs, back, down, first, point{b, r}, mid, end)
 			u.newPath, u.newDirs = tracePath(u.newPath, u.newDirs, back, down, first, point{c2, r}, end)
-			if u.reroute(back, u.oldPath, false, u.newPath, u.newDirs, nil) {
+			u.markOld(back)
+			if u.reroute(nil) {
 				moved = true
 			}
 		}
@@ -610,13 +610,14 @@ func (u *unjogger) jog(r, c int) (moved bool) {
 			end, out = point{c2 - dir, mid.Y}, rowDir(dir)
 		}
 		u.oldPath, u.oldDirs = tracePath(u.oldPath, u.oldDirs, up, out, top, point{b, r}, mid, end)
+		u.markOld(up)
 		vias := []point{{c, mid.Y}, {c2, r}}
 		if !turns {
 			vias = vias[:1] // the run goes on along the lower row
 		}
-		for i, via := range vias {
+		for _, via := range vias {
 			u.newPath, u.newDirs = tracePath(u.newPath, u.newDirs, up, out, top, via, end)
-			if u.reroute(up, u.oldPath, i > 0, u.newPath, u.newDirs, nil) {
+			if u.reroute(nil) {
 				moved = true
 				break
 			}
@@ -642,7 +643,8 @@ func (u *unjogger) jog(r, c int) (moved bool) {
 	head := *u.at(mid)
 	u.oldPath, u.oldDirs = tracePath(u.oldPath, u.oldDirs, up, down, top, point{b, r}, mid)
 	u.newPath, u.newDirs = tracePath(u.newPath, u.newDirs, up, down, top, point{c, mid.Y})
-	if u.reroute(up, u.oldPath, false, u.newPath, u.newDirs, &head) {
+	u.markOld(up)
+	if u.reroute(&head) {
 		moved = true
 	}
 	return moved
@@ -667,17 +669,16 @@ func (u *unjogger) slide(r, c int) (moved bool) {
 	if !slices.ContainsFunc(u.oldPath, func(p point) bool { q := u.at(p); return q != nil && isCrossing(q.r) }) {
 		return false
 	}
-	again := false
+	u.markOld(up)
 	for row := first; row <= last; row++ {
 		if row == r {
 			continue
 		}
 		u.newPath, u.newDirs = tracePath(u.newPath, u.newDirs, up, down, point{c, first}, point{c, row}, point{b, row}, point{b, last})
-		if u.reroute(up, u.oldPath, again, u.newPath, u.newDirs, nil) {
+		if u.reroute(nil) {
 			moved = true
 			break
 		}
-		again = true
 	}
 
 	return moved
