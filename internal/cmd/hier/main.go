@@ -102,8 +102,6 @@ func main() {
 		fmt.Fprintf(os.Stderr, "file %q contains multiple graphs, processing only first\n", input)
 	}
 
-	var start, stop time.Time
-
 	info("\nCONVERTING")
 
 	nodeID := map[*layout.Node]hier.ID{}
@@ -125,77 +123,48 @@ func main() {
 		info("  cycle: %-8v", graph.IsCyclic())
 	}
 
-	info("\nDECYCLING")
-	start = time.Now()
+	done := stage("DECYCLING")
 	hier.Decycle(graph)
-	stop = time.Now()
-
+	done()
 	if *verbose {
-		info("   time: %.3f ms", float64(stop.Sub(start).Nanoseconds())/1e6)
 		info("  nodes: %-8v roots: %-8v", graph.NodeCount(), graph.CountRoots())
 		info("  edges: %-8v links: %-8v", graph.CountEdges(), graph.CountUndirectedLinks())
 	}
 
-	info("\nRANKING")
-	start = time.Now()
+	done = stage("RANKING")
 	hier.Rank(graph)
-	stop = time.Now()
+	done()
 	if *verbose {
-		info("   time: %.3f ms", float64(stop.Sub(start).Nanoseconds())/1e6)
 		info("  ranks: %-8v   avg: %-8.2f   var: %-8.2f", len(graph.ByRank), rankWidthAverage(graph), rankWidthVariance(graph))
-		if *veryVerbose {
-			for i, rank := range graph.ByRank {
-				info("   %4d-  count: %-2d      %v", i, len(rank), rank)
-			}
-		}
 	}
+	dumpRanks(graph)
 
-	info("\nADDING VIRTUALS")
-	start = time.Now()
+	done = stage("ADDING VIRTUALS")
 	hier.AddVirtuals(graph)
-	stop = time.Now()
+	done()
 	if *verbose {
-		info("   time: %.3f ms", float64(stop.Sub(start).Nanoseconds())/1e6)
 		info("  nodes: %-8v roots: %-8v", graph.NodeCount(), graph.CountRoots())
 		info("  edges: %-8v links: %-8v", graph.CountEdges(), graph.CountUndirectedLinks())
 		// TODO: add info about crossings
 		info("  ranks: %-8v   avg: %-8.2f   var: %-8.2f", len(graph.ByRank), rankWidthAverage(graph), rankWidthVariance(graph))
-		if *veryVerbose {
-			for i, rank := range graph.ByRank {
-				info("   %4d-  count: %-2d      %v", i, len(rank), rank)
-			}
-		}
 	}
+	dumpRanks(graph)
 
-	info("\nORDERING")
-	start = time.Now()
+	done = stage("ORDERING")
 	hier.OrderRanks(graph)
-	stop = time.Now()
-	if *verbose {
-		info("   time: %.3f ms", float64(stop.Sub(start).Nanoseconds())/1e6)
-		// TODO: add info about crossings
-		if *veryVerbose {
-			for i, rank := range graph.ByRank {
-				info("   %4d-  count: %-2d      %v", i, len(rank), rank)
-			}
-		}
-	}
+	done()
+	// TODO: add info about crossings
+	dumpRanks(graph)
 
 	// TODO: add step about initial positions
 	// TODO: add average, max, total edge length
 
-	info("\nPOSITIONING")
-	start = time.Now()
+	done = stage("POSITIONING")
 	hier.Position(graph, true, false, hier.Balanced)
-	stop = time.Now()
-	if *verbose {
-		info("   time: %.3f ms", float64(stop.Sub(start).Nanoseconds())/1e6)
-		// TODO: add average, max, total edge length
-	}
+	done()
+	// TODO: add average, max, total edge length
 
-	info("\nOUTPUTTING")
-
-	start = time.Now()
+	done = stage("OUTPUTTING")
 
 	var out io.Writer
 	if output == "" {
@@ -214,10 +183,25 @@ func main() {
 	if err != nil {
 		fail("writing %q failed: %v", output, err)
 	}
+	done()
+}
 
-	stop = time.Now()
-	if *verbose {
-		info("   time: %.3f ms", float64(stop.Sub(start).Nanoseconds())/1e6)
+// stage announces a stage and returns a func that reports its time
+func stage(name string) (done func()) {
+	info("\n%s", name)
+	start := time.Now()
+	return func() {
+		info("   time: %.3f ms", float64(time.Since(start).Nanoseconds())/1e6)
+	}
+}
+
+// dumpRanks lists the nodes of every rank when very verbose
+func dumpRanks(graph *hier.Graph) {
+	if !*veryVerbose {
+		return
+	}
+	for i, rank := range graph.ByRank {
+		info("   %4d-  count: %-2d      %v", i, len(rank), rank)
 	}
 }
 
