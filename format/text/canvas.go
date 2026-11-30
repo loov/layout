@@ -150,6 +150,11 @@ func (c *canvas) at(x, y int) *cell {
 func (c *canvas) col(v layout.Length) int { return int((v-c.origin.X)/c.cellW + 0.5) }
 func (c *canvas) row(v layout.Length) int { return int((v-c.origin.Y)/c.cellH + 0.5) }
 
+// exactCol and exactRow return the column and row of graph coordinates
+// in cells, unrounded
+func (c *canvas) exactCol(v layout.Length) float64 { return float64((v - c.origin.X) / c.cellW) }
+func (c *canvas) exactRow(v layout.Length) float64 { return float64((v - c.origin.Y) / c.cellH) }
+
 // set writes r in the color of the pen's ink
 func (c *canvas) set(x, y int, r rune) { c.put(x, y, r, c.pen.ink) }
 

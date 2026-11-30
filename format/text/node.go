@@ -170,7 +170,7 @@ func (c *canvas) sideEnds(node *layout.Node, y0, y1 int) (top, bottom []sideEnd)
 		p := path[0]
 		// straight on past the first bend, see spreadSides
 		straight := len(path) < 3 || (path[2].X-path[1].X).Abs() < 0.01
-		e := sideEnd{float64((p.X - c.origin.X) / c.cellW), straight}
+		e := sideEnd{c.exactCol(p.X), straight}
 		// an end straight down onto a rounder outline, which curves
 		// below the top, ends on the top of the box too, see spreadSides
 		vertical := len(path) > 1 && (path[1].X-p.X).Abs() < 0.01

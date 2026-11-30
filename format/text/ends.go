@@ -127,42 +127,11 @@ func (c *canvas) endsOnSides(edges []*layout.Edge, paths [][]point) map[boxSide]
 			if c.hasField(e.node, e.field) {
 				continue // the layout put it across from its field
 			}
-			b := c.boxes[e.node]
-			at, bend := path[e.i], path[e.j]
 			for along := range 2 {
-				across := 1 - along
-				after := bend.at(across) > b.Max.at(across)
-				lo, hi := b.Min.at(along), b.Max.at(along)
-				x := at.at(along)
-				if hi-lo < 2 || x != bend.at(along) || !between(x, lo, hi) ||
-					!after && bend.at(across) >= b.Min.at(across) {
-					continue // not straight into the side from beyond it
+				end, key, ok := c.endOnSide(k, path, e.i, e.j, e.k, e.node, along)
+				if !ok {
+					continue
 				}
-
-				// onto the side, also where a rounder outline curves inside
-				path[e.i].set(across, b.Min.at(across))
-				if after {
-					path[e.i].set(across, b.Max.at(across))
-				}
-				end := spreadEnd{path: path, i: e.i, j: e.j, k: -1, fixed: true, toward: at.at(along)}
-				if e.k >= 0 && e.k < len(path) {
-					end.k = e.k
-					end.fixed = path[e.k].at(along) == bend.at(along)
-					end.toward = path[e.k].at(along)
-				}
-				end.group = c.l.Edges[k].Merged.End
-				if e.i == 0 {
-					end.group = c.l.Edges[k].Merged.Start
-				}
-				p := c.l.Edges[k].Path[0]
-				if e.i != 0 {
-					p = c.l.Edges[k].Path[len(c.l.Edges[k].Path)-1]
-				}
-				end.exact = float64((p.X - c.origin.X) / c.cellW)
-				if along == 1 {
-					end.exact = float64((p.Y - c.origin.Y) / c.cellH)
-				}
-				key := boxSide{e.node, along, after}
 				if n, ok := leads[group{key, end.group}]; ok {
 					lead := &sides[key][n]
 					if end.fixed && !lead.fixed {
@@ -182,6 +151,48 @@ func (c *canvas) endsOnSides(edges []*layout.Edge, paths [][]point) map[boxSide]
 	}
 
 	return sides
+}
+
+// endOnSide returns the end i of edge k, drawn along path with the bend j
+// before it and the point next past the bend, put on the side of the box
+// of node along the axis along, and that side; false when the edge does
+// not come straight into that side from beyond it
+func (c *canvas) endOnSide(k int, path []point, i, j, next int, node *layout.Node, along int) (spreadEnd, boxSide, bool) {
+	b := c.boxes[node]
+	at, bend := path[i], path[j]
+	across := 1 - along
+	after := bend.at(across) > b.Max.at(across)
+	lo, hi := b.Min.at(along), b.Max.at(along)
+	x := at.at(along)
+	if hi-lo < 2 || x != bend.at(along) || !between(x, lo, hi) ||
+		!after && bend.at(across) >= b.Min.at(across) {
+		return spreadEnd{}, boxSide{}, false
+	}
+
+	// onto the side, also where a rounder outline curves inside
+	path[i].set(across, b.Min.at(across))
+	if after {
+		path[i].set(across, b.Max.at(across))
+	}
+	end := spreadEnd{path: path, i: i, j: j, k: -1, fixed: true, toward: at.at(along)}
+	if next >= 0 && next < len(path) {
+		end.k = next
+		end.aim(along)
+	}
+
+	// where the layout ends the edge, before rounding
+	edge := c.l.Edges[k]
+	end.group = edge.Merged.End
+	p := edge.Path[len(edge.Path)-1]
+	if i == 0 {
+		end.group = edge.Merged.Start
+		p = edge.Path[0]
+	}
+	end.exact = c.exactCol(p.X)
+	if along == 1 {
+		end.exact = c.exactRow(p.Y)
+	}
+	return end, boxSide{node, along, after}, true
 }
 
 // spreadSide spreads the ends on the side key, see spreadSides; alone
@@ -303,6 +314,10 @@ func packEnds(cells []int, exact []float64, fixed []bool) {
 	}
 }
 
+// fixedWeight is how much more a fixed row weighs than one free to move,
+// see spreadRows
+const fixedWeight = 1e6
+
 // spreadRows moves the ordered rows, or columns, want as little as
 // possible so that they are at least gap apart within [lo, hi], with fixed
 // ones moving only when they must. Shifting row n by n*gap turns this into
@@ -316,7 +331,7 @@ func spreadRows(want []int, fixed []bool, lo, hi, gap int) []int {
 	for n, row := range want {
 		weight := 1.0
 		if fixed[n] {
-			weight = 1e6
+			weight = fixedWeight
 		}
 		blocks = append(blocks, block{float64(row-n*gap) * weight, weight, 1})
 		for len(blocks) > 1 {
