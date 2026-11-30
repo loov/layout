@@ -109,14 +109,15 @@ func compact(l *Layout, grid compactGrid, free bool) {
 			l.Edges[i].Path = simplifyPath(l.Edges[i].Path)
 		}
 	}
+	alongX := passAxis{cell: cell, grid: grid, tie: tieX, span: spanX, crowded: crowd}
+	alongY := passAxis{cell: Vector{X: cell.Y, Y: cell.X}, grid: grid, tie: tieY, flip: true, span: spanY, crowded: crowd}
 	settle := func() {
 		for range 4 {
-			moved := compactAxis(l, cell, grid, tieX, false, spanX, crowd, nil)
-			simplify()
-			transposeLayout(l)
-			moved = compactAxis(l, Vector{X: cell.Y, Y: cell.X}, grid, tieY, true, spanY, crowd, nil) || moved
-			transposeLayout(l)
-			simplify()
+			moved := false
+			for _, axis := range []passAxis{alongX, alongY} {
+				axis.within(l, func() { moved = compactAxis(l, axis, nil) || moved })
+				simplify()
+			}
 			if !moved {
 				break
 			}
@@ -137,14 +138,12 @@ func compact(l *Layout, grid compactGrid, free bool) {
 	// that hold the width pays
 	try := func(flip, beside bool) bool {
 		saved := saveLayout(l)
-		ok := false
+		axis := alongX
 		if flip {
-			transposeLayout(l)
-			ok = jogAxis(l, Vector{X: cell.Y, Y: cell.X}, grid, tieY, true, spanY, crowd, beside)
-			transposeLayout(l)
-		} else {
-			ok = jogAxis(l, cell, grid, tieX, false, spanX, crowd, beside)
+			axis = alongY
 		}
+		ok := false
+		axis.within(l, func() { ok = jogAxis(l, axis, beside) })
 		if !ok {
 			return false
 		}
@@ -364,15 +363,33 @@ const (
 	alongRun  = 2
 )
 
-// compactPass compacts a layout along x
-type compactPass struct {
-	l    *Layout
+// passAxis is how compaction passes along one axis: along x, or along y
+// with flip, where the layout is transposed and cell swapped so that the
+// pass is along x
+type passAxis struct {
 	cell Vector
 	grid compactGrid
-	flip bool // l is transposed
 	tie  rankHold
+	flip bool // l is transposed
+	// span is how many cells wide each cluster stays at least
+	span []int
 	// edges that share an end or a run with another, see crowded
 	crowded []bool
+}
+
+// within calls f with l transposed when the axis is y
+func (axis passAxis) within(l *Layout, f func()) {
+	if axis.flip {
+		transposeLayout(l)
+		defer transposeLayout(l)
+	}
+	f()
+}
+
+// compactPass compacts a layout along x
+type compactPass struct {
+	passAxis
+	l *Layout
 
 	objs   []rigid
 	parent []int // items, joined by union
@@ -422,11 +439,11 @@ const (
 )
 
 // compactAxis pushes the objects of l together along x, with the nodes
-// of the ranks held as tie says (ranks are columns), and reports
-// whether anything moved; l is transposed when flip is set. A cluster i
-// stays at least span[i] cells wide.
-func compactAxis(l *Layout, cell Vector, grid compactGrid, tie rankHold, flip bool, span []int, crowd []bool, jogs map[edgeAt]bool) bool {
-	p, n, cons, lower, reach := newPass(l, cell, grid, tie, flip, span, crowd, jogs)
+// of the ranks held as axis.tie says (ranks are columns), and reports
+// whether anything moved; l is transposed when axis.flip is set. A
+// cluster i stays at least axis.span[i] cells wide.
+func compactAxis(l *Layout, axis passAxis, jogs map[edgeAt]bool) bool {
+	p, n, cons, lower, reach := newPass(l, axis, jogs)
 	d := leastSolution(n, cons, lower)
 	d = shortenRuns(n, cons, lower, reach, d)
 	return p.apply(d)
@@ -434,13 +451,13 @@ func compactAxis(l *Layout, cell Vector, grid compactGrid, tie rankHold, flip bo
 
 // newPass returns a pass along x, its variables, their constraints and
 // how far they reach, see compactAxis
-func newPass(l *Layout, cell Vector, grid compactGrid, tie rankHold, flip bool, span []int, crowd []bool, jogs map[edgeAt]bool) (p *compactPass, n int, cons []constraint, lower, reach []int) {
-	p = &compactPass{l: l, cell: cell, grid: grid, flip: flip, crowded: crowd, jogs: jogs, jogGroup: map[edgeAt]bool{}, tie: tie}
-	p.addNodes(tie == rankTie)
+func newPass(l *Layout, axis passAxis, jogs map[edgeAt]bool) (p *compactPass, n int, cons []constraint, lower, reach []int) {
+	p = &compactPass{passAxis: axis, l: l, jogs: jogs, jogGroup: map[edgeAt]bool{}}
+	p.addNodes(axis.tie == rankTie)
 	p.addEdges()
-	p.addClusters(span)
+	p.addClusters()
 	n = p.variables()
-	cons = p.constraints(span)
+	cons = p.constraints()
 
 	// nothing moves past where the drawing starts, with the margin of a
 	// cell that text leaves, and past 0, see compact
@@ -448,7 +465,7 @@ func newPass(l *Layout, cell Vector, grid compactGrid, tie rankHold, flip bool, 
 	for _, o := range p.objs {
 		start = min(start, o.lo)
 	}
-	start = max(min(start, grid.lineSpace), 1)
+	start = max(min(start, axis.grid.lineSpace), 1)
 	lower, reach = make([]int, n), make([]int, n)
 	for i := range lower {
 		lower[i] = math.MinInt32
@@ -464,8 +481,8 @@ func newPass(l *Layout, cell Vector, grid compactGrid, tie rankHold, flip bool, 
 
 // jogAxis splits the runs that hold the width of l along x, see
 // critical, compacts with jogs there, and reports whether it split any
-func jogAxis(l *Layout, cell Vector, grid compactGrid, tie rankHold, flip bool, span []int, crowd []bool, beside bool) bool {
-	p, n, cons, lower, reach := newPass(l, cell, grid, tie, flip, span, crowd, nil)
+func jogAxis(l *Layout, axis passAxis, beside bool) bool {
+	p, n, cons, lower, reach := newPass(l, axis, nil)
 	splits := p.critical(cons, leastSolution(n, cons, lower), lower, reach, beside)
 	if len(splits) == 0 {
 		return false
@@ -476,13 +493,13 @@ func jogAxis(l *Layout, cell Vector, grid compactGrid, tie rankHold, flip bool, 
 	for _, s := range splits {
 		path := l.Edges[s.edge].Path
 		at := s.at + shift[s.edge]
-		pt := Vector{X: path[at].X, Y: Length(s.row) * cell.Y}
+		pt := Vector{X: path[at].X, Y: Length(s.row) * axis.cell.Y}
 		l.Edges[s.edge].Path = slices.Insert(path, at+1, pt, pt)
 		jogs[edgeAt{s.edge, at + 2}] = s.afterLeft
 		shift[s.edge] += 2
 	}
 
-	compactAxis(l, cell, grid, tie, flip, span, crowd, jogs)
+	compactAxis(l, axis, jogs)
 	return true
 }
 
@@ -977,7 +994,8 @@ func (p *compactPass) addLabel(e, which int, center, size Vector, items []int, r
 // addClusters adds the sides of the clusters, and along x their labels,
 // which text writes over the top of the frame from the corner on, span
 // cells: lines that cross the frame there would be cut
-func (p *compactPass) addClusters(span []int) {
+func (p *compactPass) addClusters() {
+	span := p.span
 	p.sides = make([][2]int, len(p.l.Clusters))
 	for i, box := range p.l.Clusters {
 		c0, c1 := p.row(box.TopLeft.Y), p.row(box.BottomRight.Y)
@@ -1109,7 +1127,8 @@ func (p *compactPass) need(a, b rigid) int {
 }
 
 // constraints returns the constraints on how far the variables move
-func (p *compactPass) constraints(span []int) (cons []constraint) {
+func (p *compactPass) constraints() (cons []constraint) {
+	span := p.span
 	objs := p.objs
 	varOf := p.varOf
 	grid := p.grid
