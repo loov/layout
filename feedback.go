@@ -45,34 +45,29 @@ type feedbackBand struct {
 func (c *hierComponent) feedbackBands() []feedbackBand {
 	nets := c.pinNets()
 	// the nets of each node, and the nodes of each net
-	byNode := map[*lnode][]int{}
-	byNet := map[int][]*lnode{}
+	idx := netIndex{byNode: map[*lnode][]int{}, byNet: map[int][]*lnode{}}
 	for p, n := range nets {
-		if !slices.Contains(byNode[p.node], n) {
-			byNode[p.node] = append(byNode[p.node], n)
+		if !slices.Contains(idx.byNode[p.node], n) {
+			idx.byNode[p.node] = append(idx.byNode[p.node], n)
 		}
-		if !slices.Contains(byNet[n], p.node) {
-			byNet[n] = append(byNet[n], p.node)
+		if !slices.Contains(idx.byNet[n], p.node) {
+			idx.byNet[n] = append(idx.byNet[n], p.node)
 		}
 	}
-	for _, list := range byNode {
+	for _, list := range idx.byNode {
 		slices.Sort(list)
 	}
-	for _, list := range byNet {
+	for _, list := range idx.byNet {
 		slices.SortFunc(list, func(a, b *lnode) int { return cmp.Compare(c.nodes[a], c.nodes[b]) })
 	}
 
 	// the nets at the top and the bottom of each node, and where along
 	// the node they are
-	type side struct {
-		nets []int
-		at   map[int][]Length // along the node, by net
-	}
-	top, bottom := map[*lnode]*side{}, map[*lnode]*side{}
-	add := func(sides map[*lnode]*side, node *lnode, field string, port Compass) {
+	top, bottom := map[*lnode]*pinSide{}, map[*lnode]*pinSide{}
+	add := func(sides map[*lnode]*pinSide, node *lnode, field string) {
 		s := sides[node]
 		if s == nil {
-			s = &side{at: map[int][]Length{}}
+			s = &pinSide{at: map[int][]Length{}}
 			sides[node] = s
 		}
 		n := nets[pinKey{node, field}]
@@ -96,77 +91,11 @@ func (c *hierComponent) feedbackBands() []feedbackBand {
 		}{{edge.From, edge.FromField, edge.FromPort}, {edge.To, edge.ToField, edge.ToPort}} {
 			switch fieldSide(end.port) {
 			case North:
-				add(top, end.node, end.field, end.port)
+				add(top, end.node, end.field)
 			case South:
-				add(bottom, end.node, end.field, end.port)
+				add(bottom, end.node, end.field)
 			}
 		}
-	}
-
-	// reach returns how many nodes away from nets each node is, up to
-	// feedbackReach, not past node nor the nets in stop
-	reach := func(node *lnode, from, stop []int) map[*lnode]int {
-		dist := map[*lnode]int{}
-		seen := map[int]bool{}
-		frontier := slices.Clone(from)
-		for _, n := range from {
-			seen[n] = true
-		}
-		for d := 1; d <= feedbackReach && len(frontier) > 0; d++ {
-			var next []int
-			for _, n := range frontier {
-				if d > 1 && slices.Contains(stop, n) {
-					continue
-				}
-				for _, v := range byNet[n] {
-					if v == node {
-						continue
-					}
-					if _, ok := dist[v]; ok {
-						continue
-					}
-					dist[v] = d
-					for _, m := range byNode[v] {
-						if !seen[m] {
-							seen[m] = true
-							next = append(next, m)
-						}
-					}
-				}
-			}
-			frontier = next
-		}
-		return dist
-	}
-
-	// passed counts the ports of a node with other nets than those of a
-	// loop node, nets, that the wires to its ports pass on their way
-	// before the node along the rank, or after it
-	passed := func(up, down *side, nets []int, before bool) int {
-		count := 0
-		for _, s := range []*side{up, down} {
-			var own []Length
-			for _, n := range nets {
-				own = append(own, s.at[n]...)
-			}
-			if len(own) == 0 {
-				continue
-			}
-			lo, hi := slices.Min(own), slices.Max(own)
-			ports := map[Length]bool{} // a port with several edges once
-			for n, xs := range s.at {
-				if slices.Contains(nets, n) {
-					continue
-				}
-				for _, x := range xs {
-					if before && x < lo || !before && x > hi {
-						ports[x] = true
-					}
-				}
-			}
-			count += len(ports)
-		}
-		return count
 	}
 
 	// the nodes with the most pins host loops first; the nodes of a loop
@@ -186,8 +115,8 @@ func (c *hierComponent) feedbackBands() []feedbackBand {
 		if up == nil || down == nil {
 			continue
 		}
-		fromBottom := reach(node, down.nets, up.nets)
-		fromTop := reach(node, up.nets, down.nets)
+		fromBottom := idx.reach(node, down.nets, up.nets)
+		fromTop := idx.reach(node, up.nets, down.nets)
 		band := feedbackBand{node: node, before: map[*lnode]bool{}, reach: map[*lnode]Length{}}
 		for _, v := range c.graphdef.Nodes {
 			b, okb := fromBottom[v]
@@ -195,34 +124,8 @@ func (c *hierComponent) feedbackBands() []feedbackBand {
 			if !okb || !okt || b+t > feedbackReach+1 || taken[v] || v == node || pins[v] >= pins[node] {
 				continue
 			}
-			// the side of the ports on node that it leads between
-			var sum, lo, hi Length
-			var count int
-			for _, s := range []*side{up, down} {
-				for _, n := range byNode[v] {
-					for _, x := range s.at[n] {
-						sum += x
-						if count == 0 || x < lo {
-							lo = x
-						}
-						if count == 0 || x > hi {
-							hi = x
-						}
-						count++
-					}
-				}
-			}
 			band.nodes = append(band.nodes, v)
-			band.before[v] = count == 0 || sum <= 0
-			// the side its wires pass fewer ports of node to, in the
-			// middle that one the ports lead between
-			if b, a := passed(up, down, byNode[v], true), passed(up, down, byNode[v], false); a != b {
-				band.before[v] = b < a
-			}
-			band.reach[v] = -lo // from the side after the node
-			if band.before[v] {
-				band.reach[v] = hi
-			}
+			band.before[v], band.reach[v] = feedbackSide(up, down, idx.byNode[v])
 		}
 		if len(band.nodes) == 0 || len(band.nodes) > feedbackSize {
 			continue
@@ -234,6 +137,119 @@ func (c *hierComponent) feedbackBands() []feedbackBand {
 		bands = append(bands, band)
 	}
 	return bands
+}
+
+// netIndex holds the nets of each node and the nodes of each net, see
+// pinNets
+type netIndex struct {
+	byNode map[*lnode][]int
+	byNet  map[int][]*lnode
+}
+
+// reach returns how many nodes away from nets each node is, up to
+// feedbackReach, not past node nor the nets in stop
+func (idx netIndex) reach(node *lnode, from, stop []int) map[*lnode]int {
+	dist := map[*lnode]int{}
+	seen := map[int]bool{}
+	frontier := slices.Clone(from)
+	for _, n := range from {
+		seen[n] = true
+	}
+	for d := 1; d <= feedbackReach && len(frontier) > 0; d++ {
+		var next []int
+		for _, n := range frontier {
+			if d > 1 && slices.Contains(stop, n) {
+				continue
+			}
+			for _, v := range idx.byNet[n] {
+				if v == node {
+					continue
+				}
+				if _, ok := dist[v]; ok {
+					continue
+				}
+				dist[v] = d
+				for _, m := range idx.byNode[v] {
+					if !seen[m] {
+						seen[m] = true
+						next = append(next, m)
+					}
+				}
+			}
+		}
+		frontier = next
+	}
+	return dist
+}
+
+// pinSide is the nets at the ports on the top or the bottom of a node,
+// and where along the node those ports are, by net
+type pinSide struct {
+	nets []int
+	at   map[int][]Length
+}
+
+// feedbackSide returns whether a loop node with nets goes before the node
+// with ports up and down along the rank, and how far from that side of
+// the node the ports it leads between go, see feedbackBand
+func feedbackSide(up, down *pinSide, nets []int) (before bool, reach Length) {
+	// the side of the ports on node that it leads between
+	var sum, lo, hi Length
+	var count int
+	for _, s := range []*pinSide{up, down} {
+		for _, n := range nets {
+			for _, x := range s.at[n] {
+				sum += x
+				if count == 0 || x < lo {
+					lo = x
+				}
+				if count == 0 || x > hi {
+					hi = x
+				}
+				count++
+			}
+		}
+	}
+	before = count == 0 || sum <= 0
+	// the side its wires pass fewer ports of node to, in the middle that
+	// one the ports lead between
+	if b, a := passedPorts(up, down, nets, true), passedPorts(up, down, nets, false); a != b {
+		before = b < a
+	}
+	if before {
+		return true, hi
+	}
+	return false, -lo // from the side after the node
+}
+
+// passedPorts counts the ports of a node with other nets than those of a
+// loop node, nets, that the wires to its ports pass on their way before
+// the node along the rank, or after it
+func passedPorts(up, down *pinSide, nets []int, before bool) int {
+	count := 0
+	for _, s := range []*pinSide{up, down} {
+		var own []Length
+		for _, n := range nets {
+			own = append(own, s.at[n]...)
+		}
+		if len(own) == 0 {
+			continue
+		}
+		lo, hi := slices.Min(own), slices.Max(own)
+		ports := map[Length]bool{} // a port with several edges once
+		for n, xs := range s.at {
+			if slices.Contains(nets, n) {
+				continue
+			}
+			for _, x := range xs {
+				if before && x < lo || !before && x > hi {
+					ports[x] = true
+				}
+			}
+		}
+		count += len(ports)
+	}
+	return count
 }
 
 // pinKey is a port of a node, the field an end is at, "" for the node
@@ -324,7 +340,9 @@ func (c *hierComponent) leadFeedback() {
 			}
 			for _, a := range side {
 				for _, b := range side {
-					c.leadOut(band.reach[a] < band.reach[b], c.hnode(a), c.hnode(b), before)
+					if band.reach[a] < band.reach[b] {
+						c.leadOut(c.hnode(a), c.hnode(b), before)
+					}
 				}
 			}
 		}
@@ -337,10 +355,10 @@ func (c *hierComponent) leadFeedback() {
 }
 
 // leadOut orders far further from the node of a feedback loop than near,
-// when ok and they are on one rank: before it along the rank, or after,
-// with an edge along the rank that isn't drawn when they have none
-func (c *hierComponent) leadOut(ok bool, near, far *hier.Node, before bool) {
-	if !ok || near.Rank != far.Rank {
+// when they are on one rank: before it along the rank, or after, with an
+// edge along the rank that isn't drawn when they have none
+func (c *hierComponent) leadOut(near, far *hier.Node, before bool) {
+	if near.Rank != far.Rank {
 		return
 	}
 	lead := [2]hier.ID{near.ID, far.ID}
