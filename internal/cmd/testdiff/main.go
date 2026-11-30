@@ -199,11 +199,11 @@ func collect(base, target string, all bool) ([]Change, error) {
 		return string(data)
 	}
 
-	oldStats := map[string]map[string]map[string]float64{
+	oldStats := kindStats{
 		"svg": diagnostics(show(base, "testdata/diagnostics.txt")),
 		"txt": diagnostics(show(base, "testdata/diagnostics_text.txt")),
 	}
-	newStats := map[string]map[string]map[string]float64{
+	newStats := kindStats{
 		"svg": diagnostics(read("testdata/diagnostics.txt")),
 		"txt": diagnostics(read("testdata/diagnostics_text.txt")),
 	}
@@ -242,14 +242,14 @@ func collectDirs(oldDir, newDir string, all bool) ([]Change, error) {
 		data, _ := os.ReadFile(filepath.Join(dir, name))
 		return string(data)
 	}
-	stats := func(dir string) map[string]map[string]map[string]float64 {
+	stats := func(dir string) kindStats {
 		find := func(name string) string {
 			if content := read(dir, name); content != "" {
 				return content
 			}
 			return read(filepath.Dir(filepath.Clean(dir)), name)
 		}
-		return map[string]map[string]map[string]float64{
+		return kindStats{
 			"svg": diagnostics(find("diagnostics.txt")),
 			"txt": diagnostics(find("diagnostics_text.txt")),
 		}
@@ -266,10 +266,14 @@ func collectDirs(oldDir, newDir string, all bool) ([]Change, error) {
 	return changes, nil
 }
 
+// kindStats holds diagnostics by the kind of drawing, svg or txt, then by
+// graph name and then by metric
+type kindStats map[string]map[string]map[string]float64
+
 // compare returns the change of the drawing at path from old to new, with
 // the diagnostics of its graph by kind and name; ok is false when path is
 // no drawing, or it did not change and all is not set
-func compare(path, before, after string, oldStats, newStats map[string]map[string]map[string]float64, all bool) (change Change, ok bool) {
+func compare(path, before, after string, oldStats, newStats kindStats, all bool) (change Change, ok bool) {
 	kind := strings.TrimPrefix(filepath.Ext(path), ".")
 	if kind != "svg" && kind != "txt" && kind != "ans" || strings.HasPrefix(filepath.Base(path), "diagnostics") {
 		return Change{}, false // diagnostics are no drawing
@@ -287,7 +291,7 @@ func compare(path, before, after string, oldStats, newStats map[string]map[strin
 	if kind == "svg" {
 		stats = "svg"
 	}
-	lookup := func(all map[string]map[string]map[string]float64) map[string]float64 {
+	lookup := func(all kindStats) map[string]float64 {
 		if values, ok := all[stats][name]; ok {
 			return values
 		}
@@ -314,8 +318,6 @@ func isDir(path string) bool {
 }
 
 var (
-	// escape matches the escape codes of colored text
-	escape = regexp.MustCompile("\x1b\\[[0-9;]*[A-Za-z]")
 	// svgSize matches the size on the root element of an svg
 	svgSize = regexp.MustCompile(`<svg\b[^>]*?\swidth=['"]([0-9.]+)['"][^>]*?\sheight=['"]([0-9.]+)['"]`)
 )
@@ -335,7 +337,7 @@ func size(kind, content string) *[2]float64 {
 		h, _ := strconv.ParseFloat(m[2], 64)
 		return &[2]float64{w, h}
 	}
-	lines := strings.Split(strings.TrimRight(escape.ReplaceAllString(content, ""), " \n"), "\n")
+	lines := strings.Split(strings.TrimRight(draw.StripEscapes(content), " \n"), "\n")
 	w := 0
 	for _, line := range lines {
 		w = max(w, draw.Columns(strings.TrimRight(line, " ")))

@@ -8,6 +8,9 @@ import (
 // escape matches the escape codes of colored text
 var escape = regexp.MustCompile("\x1b\\[[0-9;]*[A-Za-z]")
 
+// StripEscapes returns text without the escape codes of colored text
+func StripEscapes(text string) string { return escape.ReplaceAllString(text, "") }
+
 // TextStats counts the edges of a text drawing as drawn:
 // the bends of the edges, their length in cells and their crossings. The
 // cells of boxes, closed rectangles of lines, are not edges; node boxes
@@ -15,7 +18,7 @@ var escape = regexp.MustCompile("\x1b\\[[0-9;]*[A-Za-z]")
 // their frame.
 func TextStats(content string) map[string]float64 {
 	var grid [][]rune
-	for _, line := range strings.Split(escape.ReplaceAllString(content, ""), "\n") {
+	for _, line := range strings.Split(StripEscapes(content), "\n") {
 		var row []rune
 		for _, r := range line {
 			row = append(row, r)
