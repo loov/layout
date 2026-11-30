@@ -67,6 +67,7 @@ func searchFailures(l *layout.Layout, spread bool) []string {
 		}
 	}
 	c.spreadSides(graph.Edges, paths)
+	c.numberEdges(graph.Edges, paths)
 	c.reserve(graph.Edges, paths)
 	var failed []string
 	for i, edge := range graph.Edges {
@@ -75,7 +76,7 @@ func searchFailures(l *layout.Layout, spread bool) []string {
 		}
 		cells := paths[i]
 		if len(cells) >= 2 {
-			id, merged := c.edgeOwner(edge, c.ids+1)
+			id, merged := c.edgeOwner(edge)
 			last := len(cells) - 1
 			if !c.clear(cells, id, merged) || !c.onSide(cells[0], cells[1], edge.From) || !c.onSide(cells[last], cells[last-1], edge.To) {
 				starts := c.endCells(cells[0], cells[1], edge.From, edge.FromField)

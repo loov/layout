@@ -21,6 +21,7 @@ type canvas struct {
 	rows   grid
 	pen    pen                     // what is drawn with from now on
 	ids    edgeID                  // edge ids handed out
+	own    map[*layout.Edge]edgeID // edge ids of each edge, see numberEdges
 	merged map[*layout.Edge]edgeID // edge ids of merged edges
 	drawn  map[*layout.Edge]edgeID // edge ids of the edges drawn
 	owners []edgeID                // edge id of each label id, from 1, see cell.text

@@ -19,7 +19,7 @@ func (c *canvas) route(edge *layout.Edge, cells []point) []point {
 	if len(cells) < 2 {
 		return cells
 	}
-	id, merged := c.edgeOwner(edge, c.ids+1) // see drawEdge
+	id, merged := c.edgeOwner(edge)
 	last := len(cells) - 1
 	if c.clear(cells, id, merged) && c.onSide(cells[0], cells[1], edge.From) && c.onSide(cells[last], cells[last-1], edge.To) {
 		return cells
@@ -32,13 +32,25 @@ func (c *canvas) route(edge *layout.Edge, cells []point) []point {
 	return cells
 }
 
+// numberEdges hands out the ids of the edges with paths to draw, in order,
+// see edgeOwner
+func (c *canvas) numberEdges(edges []*layout.Edge, paths [][]point) {
+	c.own = map[*layout.Edge]edgeID{}
+	for i, edge := range edges {
+		if !edge.Invisible && len(paths[i]) >= 2 {
+			c.ids++
+			c.own[edge] = c.ids
+		}
+	}
+}
+
 // edgeOwner returns the id that edge draws with: that of its merged
-// group, else own; and whether it is merged
-func (c *canvas) edgeOwner(edge *layout.Edge, own edgeID) (edgeID, bool) {
+// group, else its own, see numberEdges; and whether it is merged
+func (c *canvas) edgeOwner(edge *layout.Edge) (edgeID, bool) {
 	if id, ok := c.merged[edge]; ok {
 		return id, true
 	}
-	return own, false
+	return c.own[edge], false
 }
 
 // onSide reports whether end, heading to next along the edge, is where
@@ -408,12 +420,10 @@ func (c *canvas) reserve(edges []*layout.Edge, paths [][]point) {
 	c.reserved = map[point]edgeID{}
 	c.markers = map[point]edgeID{}
 	by := map[point]*layout.Edge{}
-	id := c.ids
 	for i, edge := range edges {
 		if edge.Invisible || len(paths[i]) < 2 {
 			continue
 		}
-		id++ // see drawEdge
 		path := paths[i]
 		last := len(paths[i]) - 1
 		ends := []bool{c.hasField(edge.From, edge.FromField), c.hasField(edge.To, edge.ToField)}
@@ -425,7 +435,7 @@ func (c *canvas) reserve(edges []*layout.Edge, paths [][]point) {
 				next = path[last-1]
 				node = edge.To
 			}
-			own, _ := c.edgeOwner(edge, id)
+			own, _ := c.edgeOwner(edge)
 			if !ends[k] {
 				c.markCell(end, next, node, own, markers[k])
 				continue

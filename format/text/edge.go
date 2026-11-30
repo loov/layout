@@ -229,10 +229,9 @@ func (c *canvas) drawEdge(edge *layout.Edge, path layout.Path, cells []point) {
 		return
 	}
 	last := len(cells) - 1
-	c.ids++
 
 	// merged edges share an id, so that they draw as one without overlaps
-	id, merged := c.edgeOwner(edge, c.ids)
+	id, merged := c.edgeOwner(edge)
 	c.drawn[edge] = id
 	c.pen = pen{
 		ink:    c.colorOf(edge.LineColor),

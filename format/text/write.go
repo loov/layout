@@ -172,6 +172,7 @@ func drawGraph(l *layout.Layout, spread, safe bool) *canvas {
 		}
 	}
 	c.spreadSides(graph.Edges, paths)
+	c.numberEdges(graph.Edges, paths)
 	c.reserve(graph.Edges, paths)
 	for i, edge := range graph.Edges {
 		if !edge.Invisible {
