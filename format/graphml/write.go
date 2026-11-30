@@ -1,4 +1,4 @@
-// Package graphml writes graphs as GraphML, including the yFiles
+// Package graphml reads and writes graphs as GraphML, writing the yFiles
 // extensions needed for yEd to show labels.
 package graphml
 
@@ -11,6 +11,17 @@ import (
 	"github.com/loov/layout"
 )
 
+// The ids of the keys Write declares and Convert fills in
+const (
+	keyNodeLabel    = "d0"
+	keyNodeShape    = "d1"
+	keyNodeTooltip  = "d2"
+	keyEdgeLabel    = "d3"
+	keyEdgeTooltip  = "d4"
+	keyNodeGraphics = "d5"
+	keyEdgeGraphics = "d6"
+)
+
 // Write encodes the graphs as a single GraphML document.
 func Write(out io.Writer, graphs ...*layout.Graph) error {
 	file := NewFile()
@@ -19,14 +30,14 @@ func Write(out io.Writer, graphs ...*layout.Graph) error {
 	}
 
 	file.Key = []Key{
-		{For: "node", ID: "d0", AttrName: "label", AttrType: "string"},
-		{For: "node", ID: "d1", AttrName: "shape", AttrType: "string"},
-		{For: "node", ID: "d2", AttrName: "tooltip", AttrType: "string"},
-		{For: "edge", ID: "d3", AttrName: "label", AttrType: "string"},
-		{For: "edge", ID: "d4", AttrName: "tooltip", AttrType: "string"},
+		{For: "node", ID: keyNodeLabel, AttrName: "label", AttrType: "string"},
+		{For: "node", ID: keyNodeShape, AttrName: "shape", AttrType: "string"},
+		{For: "node", ID: keyNodeTooltip, AttrName: "tooltip", AttrType: "string"},
+		{For: "edge", ID: keyEdgeLabel, AttrName: "label", AttrType: "string"},
+		{For: "edge", ID: keyEdgeTooltip, AttrName: "tooltip", AttrType: "string"},
 
-		{For: "node", ID: "d5", YFilesType: "nodegraphics"},
-		{For: "edge", ID: "d6", YFilesType: "edgegraphics"},
+		{For: "node", ID: keyNodeGraphics, YFilesType: "nodegraphics"},
+		{For: "edge", ID: keyEdgeGraphics, YFilesType: "edgegraphics"},
 	}
 
 	enc := xml.NewEncoder(out)
@@ -47,10 +58,10 @@ func Convert(graph *layout.Graph) *Graph {
 	for _, node := range graph.Nodes {
 		outnode := Node{}
 		outnode.ID = node.ID
-		addAttr(&outnode.Attrs, "d0", node.DefaultLabel())
-		addAttr(&outnode.Attrs, "d1", string(node.Shape))
-		addAttr(&outnode.Attrs, "d2", node.Tooltip)
-		addYedAttr(&outnode.Attrs, "d5", "y:ShapeNode", "y:NodeLabel", node.DefaultLabel())
+		addAttr(&outnode.Attrs, keyNodeLabel, node.DefaultLabel())
+		addAttr(&outnode.Attrs, keyNodeShape, string(node.Shape))
+		addAttr(&outnode.Attrs, keyNodeTooltip, node.Tooltip)
+		addYedAttr(&outnode.Attrs, keyNodeGraphics, "y:ShapeNode", "y:NodeLabel", node.DefaultLabel())
 		out.Node = append(out.Node, outnode)
 	}
 
@@ -61,9 +72,9 @@ func Convert(graph *layout.Graph) *Graph {
 		if directed := edgeDirected(edge); directed != graph.Directed {
 			outedge.Directed = &directed
 		}
-		addAttr(&outedge.Attrs, "d3", edge.Label)
-		addAttr(&outedge.Attrs, "d4", edge.Tooltip)
-		addYedAttr(&outedge.Attrs, "d6", "y:PolyLineEdge", "y:EdgeLabel", edge.Label)
+		addAttr(&outedge.Attrs, keyEdgeLabel, edge.Label)
+		addAttr(&outedge.Attrs, keyEdgeTooltip, edge.Tooltip)
+		addYedAttr(&outedge.Attrs, keyEdgeGraphics, "y:PolyLineEdge", "y:EdgeLabel", edge.Label)
 		out.Edge = append(out.Edge, outedge)
 	}
 
