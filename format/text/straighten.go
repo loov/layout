@@ -16,59 +16,82 @@ func mergeRows(g grid) (grid, bool) {
 		return slices.ContainsFunc(row, func(c cell) bool { return c.lines&(left|right) != 0 })
 	}
 
-	// most tries fail; they reuse these rows, and the one that merges
-	// keeps its row
-	var out, a, b []cell
-	var moves []move
+	var m rowMerger
 	for r := 0; r+1 < len(g); r++ {
 		if !along(g[r]) || !along(g[r+1]) {
 			continue
 		}
-		row, stuck, ok := mergeRow(out, g[r], g[r+1])
+		row, stuck, ok := mergeRow(m.out, g[r], g[r+1])
 		if ok {
 			g[r] = row
 			return slices.Delete(g, r+1, r+2), true
 		}
-		out = row
-		// a line that turns along one of the rows can slide over to
-		// clear the way, a few cells at most
-		for _, end := range []struct {
-			r   int
-			dir uint8
-		}{{r, up}, {r + 1, down}} {
-			for x := range g[end.r] {
-				for _, dx := range []int{1, -1, 2, -2, 3, -3} {
-					var ok bool
-					moves, ok = slideTurn(moves, g, end.r, x, end.dir, dx)
-					// the rows merge cell by cell, so a slide that leaves
-					// the cell they don't merge at as it is can't help
-					if !ok || !slices.ContainsFunc(moves, func(m move) bool { return m.x == stuck && (m.r == r || m.r == r+1) }) {
-						continue
-					}
-					a, b = append(a[:0], g[r]...), append(b[:0], g[r+1]...)
-					for _, m := range moves {
-						switch m.r {
-						case r:
-							a[m.x] = m.c
-						case r + 1:
-							b[m.x] = m.c
-						}
-					}
-					row, _, ok := mergeRow(out, a, b)
-					out = row
-					if ok {
-						for _, m := range moves {
-							g[m.r][m.x] = m.c
-						}
-						g[r] = row
-						return slices.Delete(g, r+1, r+2), true
-					}
+		m.out = row
+		if m.trySlides(g, r, stuck) {
+			return slices.Delete(g, r+1, r+2), true
+		}
+	}
+
+	return g, false
+}
+
+// rowMerger holds the storage of the tries of mergeRows: most fail; they
+// reuse these rows, and the one that merges keeps its row
+type rowMerger struct {
+	out, a, b []cell
+	moves     []move
+}
+
+// trySlides slides a line that turns along row r or the one below it a
+// few cells over, see slideTurn, to clear the way at stuck, the cell
+// where the rows don't merge; it merges the rows into row r when that lets
+// them, and reports whether it did
+func (m *rowMerger) trySlides(g grid, r, stuck int) bool {
+	for _, end := range []struct {
+		r   int
+		dir uint8
+	}{{r, up}, {r + 1, down}} {
+		for x := range g[end.r] {
+			for _, dx := range []int{1, -1, 2, -2, 3, -3} {
+				if m.trySlide(g, r, stuck, end.r, x, end.dir, dx) {
+					return true
 				}
 			}
 		}
 	}
 
-	return g, false
+	return false
+}
+
+// trySlide slides the line that turns at y, x toward dir shift cells
+// over, see trySlides
+func (m *rowMerger) trySlide(g grid, r, stuck, y, x int, dir uint8, shift int) bool {
+	var ok bool
+	m.moves, ok = slideTurn(m.moves, g, y, x, dir, shift)
+	// the rows merge cell by cell, so a slide that leaves the cell they
+	// don't merge at as it is can't help
+	if !ok || !slices.ContainsFunc(m.moves, func(mv move) bool { return mv.x == stuck && (mv.r == r || mv.r == r+1) }) {
+		return false
+	}
+	m.a, m.b = append(m.a[:0], g[r]...), append(m.b[:0], g[r+1]...)
+	for _, mv := range m.moves {
+		switch mv.r {
+		case r:
+			m.a[mv.x] = mv.c
+		case r + 1:
+			m.b[mv.x] = mv.c
+		}
+	}
+	row, _, ok := mergeRow(m.out, m.a, m.b)
+	m.out = row
+	if !ok {
+		return false
+	}
+	for _, mv := range m.moves {
+		g[mv.r][mv.x] = mv.c
+	}
+	g[r] = row
+	return true
 }
 
 // straighten takes the first step of a line aside out, sliding the line
