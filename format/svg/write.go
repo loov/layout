@@ -327,41 +327,8 @@ func Write(w io.Writer, l *layout.Layout) error {
 	}
 
 	svg.startG()
-	for i, cluster := range graph.Clusters {
-		if cluster.Invisible {
-			continue
-		}
-		box := l.Clusters[i]
-		radius := box.Size().Scale(0.5)
-		svg.write("<rect class='cluster' %s", boxAttrs(box.TopLeft.Add(radius), radius))
-		svg.write(" fill='%v'", ltcolor(cluster.FillColor))
-		svg.write(" stroke='%v'", dkcolor(cluster.LineColor))
-		svg.write("></rect>")
-		if cluster.Label != "" {
-			center := layout.Vector{X: (box.TopLeft.X + box.BottomRight.X) / 2, Y: box.TopLeft.Y + graph.LineHeight/2}
-			svg.writeLabel(graph, cluster.Label, center, layout.Vector{X: radius.X, Y: graph.LineHeight / 2}, graph.FontSize, "", nil)
-		}
-	}
-
-	// the edges of nets without markers draw as their wires, each line
-	// once, in the style of the first such edge of the net
-	asWire := func(edge *layout.Edge) bool {
-		return edge.Net != "" && !edge.Invisible && !edge.HeadMarker().Drawn() && !edge.ArrowTail.Drawn()
-	}
-	for _, w := range l.Wires {
-		i := slices.IndexFunc(graph.Edges, func(edge *layout.Edge) bool { return edge.Net == w.Net && asWire(edge) })
-		if i < 0 {
-			continue
-		}
-		edge := graph.Edges[i]
-		svg.write("<path class='edge wire' stroke='%v'", dkcolor(edge.LineColor))
-		svg.writeStroke(edge.LineWidth, edge.LineStyle)
-		var d strings.Builder
-		for _, s := range w.Segments {
-			d.WriteString("M" + vec(s[0].X, s[0].Y) + "L" + vec(s[1].X, s[1].Y))
-		}
-		svg.write(" d='%v'><title>%v</title></path>", d.String(), escapeString(w.Net))
-	}
+	svg.writeClusters(l)
+	svg.writeWires(l)
 
 	for i, edge := range graph.Edges {
 		if edge.Invisible {
@@ -374,11 +341,7 @@ func Write(w io.Writer, l *layout.Layout) error {
 		}
 
 		if asWire(edge) {
-			for _, label := range path.Labels(edge) {
-				if label.Text != "" {
-					svg.writeLabel(graph, label.Text, label.Center, label.Size.Scale(0.5), path.FontSize, edge.FontName, edge.FontColor)
-				}
-			}
+			svg.writeEdgeLabels(graph, edge, path)
 			continue
 		}
 
@@ -403,12 +366,7 @@ func Write(w io.Writer, l *layout.Layout) error {
 		}
 
 		svg.write("</path>")
-
-		for _, label := range path.Labels(edge) {
-			if label.Text != "" {
-				svg.writeLabel(graph, label.Text, label.Center, label.Size.Scale(0.5), path.FontSize, edge.FontName, edge.FontColor)
-			}
-		}
+		svg.writeEdgeLabels(graph, edge, path)
 	}
 
 	// the dots where the trees of nets branch, see layout.Edge.Net
@@ -417,48 +375,8 @@ func Write(w io.Writer, l *layout.Layout) error {
 	}
 
 	for i, node := range graph.Nodes {
-		if node.Invisible {
-			continue
-		}
-		box := l.Nodes[i]
-		radius := box.Size.Scale(0.5)
-		svgtag := svg.writeShape(box, radius)
-		svg.write(" class='node'")
-
-		fill := ltcolor(node.FillColor)
-		if box.Shape == layout.PointShape && node.FillColor == nil {
-			fill = dkcolor(node.LineColor) // points are solid
-		}
-		svg.write(" fill='%v'", fill)
-		svg.write(" stroke='%v'", dkcolor(node.LineColor))
-		svg.writeStroke(node.LineWidth, node.LineStyle)
-
-		svg.write(">")
-		if node.Tooltip != "" {
-			svg.write("<title>%v</title>", escapeString(node.Tooltip))
-		}
-		svg.write("</%v>", svgtag)
-
-		// extra peripheries are inset outlines without fill
-		for i := 1; i < node.Peripheries; i++ {
-			inset := layout.Length(i) * peripheryGap
-			svg.writeShape(box, radius.Add(layout.Vector{X: -inset, Y: -inset}))
-			svg.write(" fill='none'")
-			svg.write(" stroke='%v'", dkcolor(node.LineColor))
-			svg.writeStroke(node.LineWidth, node.LineStyle)
-			svg.write("/>")
-		}
-
-		if node.Image != "" {
-			svg.write("<image href='%v' %s preserveAspectRatio='xMidYMid meet'/>", escapeString(node.Image), boxAttrs(box.Center, radius))
-		}
-
-		if box.Shape == layout.Record {
-			svg.writeRecord(graph, node, box, layoutRecord(graph, node, box), box.TopLeft())
-			continue
-		}
-		if box.Label != "" {
-			svg.writeLabel(graph, box.Label, box.Center, radius, box.FontSize, node.FontName, node.FontColor)
+		if !node.Invisible {
+			svg.writeNode(graph, node, l.Nodes[i])
 		}
 	}
 
@@ -466,6 +384,104 @@ func Write(w io.Writer, l *layout.Layout) error {
 	svg.finish()
 
 	return svg.err
+}
+
+// writeClusters draws the frames of the visible clusters with their labels
+func (svg *writer) writeClusters(l *layout.Layout) {
+	graph := l.Graph
+	for i, cluster := range graph.Clusters {
+		if cluster.Invisible {
+			continue
+		}
+		box := l.Clusters[i]
+		radius := box.Size().Scale(0.5)
+		svg.write("<rect class='cluster' %s", boxAttrs(box.TopLeft.Add(radius), radius))
+		svg.write(" fill='%v'", ltcolor(cluster.FillColor))
+		svg.write(" stroke='%v'", dkcolor(cluster.LineColor))
+		svg.write("></rect>")
+		if cluster.Label != "" {
+			center := layout.Vector{X: (box.TopLeft.X + box.BottomRight.X) / 2, Y: box.TopLeft.Y + graph.LineHeight/2}
+			svg.writeLabel(graph, cluster.Label, center, layout.Vector{X: radius.X, Y: graph.LineHeight / 2}, graph.FontSize, "", nil)
+		}
+	}
+}
+
+// asWire reports whether edge draws as the wire of its net, as the edges
+// of nets without markers do
+func asWire(edge *layout.Edge) bool {
+	return edge.Net != "" && !edge.Invisible && !edge.HeadMarker().Drawn() && !edge.ArrowTail.Drawn()
+}
+
+// writeWires draws the wires of nets, each line once, in the style of the
+// first edge of the net that draws as its wire
+func (svg *writer) writeWires(l *layout.Layout) {
+	graph := l.Graph
+	for _, w := range l.Wires {
+		i := slices.IndexFunc(graph.Edges, func(edge *layout.Edge) bool { return edge.Net == w.Net && asWire(edge) })
+		if i < 0 {
+			continue
+		}
+		edge := graph.Edges[i]
+		svg.write("<path class='edge wire' stroke='%v'", dkcolor(edge.LineColor))
+		svg.writeStroke(edge.LineWidth, edge.LineStyle)
+		var d strings.Builder
+		for _, s := range w.Segments {
+			d.WriteString("M" + vec(s[0].X, s[0].Y) + "L" + vec(s[1].X, s[1].Y))
+		}
+		svg.write(" d='%v'><title>%v</title></path>", d.String(), escapeString(w.Net))
+	}
+}
+
+// writeEdgeLabels draws the labels of an edge
+func (svg *writer) writeEdgeLabels(graph *layout.Graph, edge *layout.Edge, path layout.EdgePath) {
+	for _, label := range path.Labels(edge) {
+		if label.Text != "" {
+			svg.writeLabel(graph, label.Text, label.Center, label.Size.Scale(0.5), path.FontSize, edge.FontName, edge.FontColor)
+		}
+	}
+}
+
+// writeNode draws a node: its shape, extra peripheries, image and label
+func (svg *writer) writeNode(graph *layout.Graph, node *layout.Node, box layout.NodeBox) {
+	radius := box.Size.Scale(0.5)
+	svgtag := svg.writeShape(box, radius)
+	svg.write(" class='node'")
+
+	fill := ltcolor(node.FillColor)
+	if box.Shape == layout.PointShape && node.FillColor == nil {
+		fill = dkcolor(node.LineColor) // points are solid
+	}
+	svg.write(" fill='%v'", fill)
+	svg.write(" stroke='%v'", dkcolor(node.LineColor))
+	svg.writeStroke(node.LineWidth, node.LineStyle)
+
+	svg.write(">")
+	if node.Tooltip != "" {
+		svg.write("<title>%v</title>", escapeString(node.Tooltip))
+	}
+	svg.write("</%v>", svgtag)
+
+	// extra peripheries are inset outlines without fill
+	for i := 1; i < node.Peripheries; i++ {
+		inset := layout.Length(i) * peripheryGap
+		svg.writeShape(box, radius.Add(layout.Vector{X: -inset, Y: -inset}))
+		svg.write(" fill='none'")
+		svg.write(" stroke='%v'", dkcolor(node.LineColor))
+		svg.writeStroke(node.LineWidth, node.LineStyle)
+		svg.write("/>")
+	}
+
+	if node.Image != "" {
+		svg.write("<image href='%v' %s preserveAspectRatio='xMidYMid meet'/>", escapeString(node.Image), boxAttrs(box.Center, radius))
+	}
+
+	if box.Shape == layout.Record {
+		svg.writeRecord(graph, node, box, layoutRecord(graph, node, box), box.TopLeft())
+		return
+	}
+	if box.Label != "" {
+		svg.writeLabel(graph, box.Label, box.Center, radius, box.FontSize, node.FontName, node.FontColor)
+	}
 }
 
 // peripheryGap matches layout.peripheryGap
