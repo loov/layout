@@ -1,5 +1,9 @@
 package hier
 
+// maxChainPasses bounds the passes of OrderRanksChains; every move saves
+// crossings, so the cap only bounds the time on large graphs
+const maxChainPasses = 8
+
 // OrderRanksChains shifts the virtual chain of every long edge as a whole
 // one position left or right while that reduces crossings, or shortens
 // edges without adding crossings. Transpose and sift move one node at a
@@ -57,7 +61,7 @@ func OrderRanksChains(graph *Graph) (moves int) {
 		return true
 	}
 
-	for range 8 {
+	for range maxChainPasses {
 		improved := false
 		for _, chain := range chains {
 			for _, dir := range [2]int{-1, 1} {

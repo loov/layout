@@ -6,6 +6,10 @@ import "math"
 // larger layers are left to median+transpose.
 const maxSiftLayer = 400
 
+// maxSiftPasses bounds the passes over a layer; each pass is O(n²), and
+// after a few, moves rarely help
+const maxSiftPasses = 4
+
 // OrderRanksSift moves every node to the position within its layer that
 // minimizes crossings with both neighbor layers, using a pairwise crossing
 // matrix (c[u][v] = crossings with u left of v); it repeats while a layer
@@ -50,7 +54,7 @@ func OrderRanksSift(graph *Graph) (moves int) {
 			order[i] = i
 		}
 		var inside []*Cluster // the clusters around a slot, innermost last
-		for range 4 {
+		for range maxSiftPasses {
 			improved := false
 			for i := range n {
 				v := order[i]

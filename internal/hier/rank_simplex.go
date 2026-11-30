@@ -334,7 +334,10 @@ func (s *simplex) run() {
 	s.mark = make([]int32, s.n)
 	s.cutValues()
 
-	for iter := 0; iter < 8*int(m)+8; iter++ {
+	// simplex normally takes a few pivots per edge; the cap guards
+	// against cycling on degenerate ties
+	maxPivots := 8*int(m) + 8
+	for range maxPivots {
 		leave := s.negativeCutEdge()
 		if leave < 0 {
 			break
@@ -879,6 +882,10 @@ func (s *simplex) normalize() {
 	}
 }
 
+// minBalanceGain is how much a balance move has to gain, more than the
+// rounding errors of summing float32 costs
+const minBalanceGain = 1e-3
+
 // balance breaks the ties the costs leave, as dot does for x coordinates:
 // the two sides of a tree edge with cut value 0 can move apart at no cost
 // until the tightest edge back across the cut is tight. gain says how
@@ -896,7 +903,7 @@ func (s *simplex) balance(gain func(side []int32, delta int32) float32) {
 			continue
 		}
 		slack := s.shiftToTighten(enter, sideIsTail)
-		best, bestGain := int32(0), float32(1e-3)
+		best, bestGain := int32(0), float32(minBalanceGain)
 		for _, delta := range [...]int32{slack / 2, slack} {
 			if g := gain(side, delta); delta != 0 && g > bestGain {
 				best, bestGain = delta, g
