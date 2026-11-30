@@ -4,12 +4,15 @@ import (
 	"github.com/loov/layout/internal/draw"
 )
 
+// fontPerLine is the default font size for a line height
+const fontPerLine = 14.0 / 16
+
 // assignDefaults fills in unset padding, font and size values on the
 // graph, its nodes and edges from the graph defaults. Node sizes are
 // estimated from their labels.
 func (graph *lgraph) assignDefaults() {
 	if graph.FontSize <= 0 {
-		graph.FontSize = graph.LineHeight * 14 / 16
+		graph.FontSize = graph.LineHeight * fontPerLine
 	}
 	if graph.NodePadding <= 0 {
 		graph.NodePadding = graph.LineHeight
@@ -41,14 +44,7 @@ func (graph *lgraph) assignDefaults() {
 			node.Radius.Y = graph.LineHeight
 		}
 		if !node.FixedSize && node.Shape != PointShape {
-			labelRadius := graph.textRadius(node.DefaultLabel(), node.FontName, node.FontSize)
-			switch {
-			case draw.IsHTMLLabel(node.DefaultLabel()) && graph.ForText:
-				// text draws the label's text alone, see draw.PlainLabel
-				labelRadius = graph.textRadius(draw.PlainLabel(node.DefaultLabel()), node.FontName, node.FontSize)
-			case draw.IsHTMLLabel(node.DefaultLabel()):
-				labelRadius = graph.htmlLabelRadius(node.DefaultLabel(), node.FontName, node.FontSize)
-			}
+			labelRadius := graph.measureLabel(node.DefaultLabel(), node.FontName, node.FontSize)
 			labelRadius = labelRadius.Add(labelPad(node.FontSize))
 			if node.Shape == Record {
 				w, h := draw.RecordSize(node.DefaultLabel(), graph.RankDir.Sideways(), draw.Turn(node.orient), float64(graph.LineHeight), float64(node.FontSize), graph.lineWidth(node.FontName, node.FontSize))
@@ -85,7 +81,7 @@ func (graph *lgraph) assignDefaults() {
 			node.Radius = Vector{r, r}
 		}
 		if node.Peripheries > 1 {
-			extra := Length(node.Peripheries-1) * peripheryGap
+			extra := outlines(node)
 			node.pad = Vector{extra, extra}
 			node.Radius = node.Radius.Add(node.pad)
 		}
@@ -110,14 +106,20 @@ func (graph *lgraph) assignDefaults() {
 // labelRadius returns the half size of a label of an edge, zero when
 // there is none
 func (graph *lgraph) labelRadius(label, fontName string, fontSize Length) Vector {
-	switch {
-	case label == "":
+	if label == "" {
 		return Vector{}
+	}
+	return graph.measureLabel(label, fontName, fontSize)
+}
+
+// measureLabel returns the half size of a label, a line tall when empty
+func (graph *lgraph) measureLabel(label, fontName string, fontSize Length) Vector {
+	switch {
 	case draw.IsHTMLLabel(label) && graph.ForText:
+		// text draws the label's text alone, see draw.PlainLabel
 		return graph.textRadius(draw.PlainLabel(label), fontName, fontSize)
 	case draw.IsHTMLLabel(label):
 		return graph.htmlLabelRadius(label, fontName, fontSize)
 	}
-
 	return graph.textRadius(label, fontName, fontSize)
 }

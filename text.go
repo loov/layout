@@ -27,7 +27,7 @@ func (graph *lgraph) prepareText() {
 	// text draws the dividers of records on rows of their own, and boxes
 	// as wide as their labels take cells, which estimates can fall short of
 	if graph.FontSize <= 0 {
-		graph.FontSize = graph.LineHeight * 14 / 16
+		graph.FontSize = graph.LineHeight * fontPerLine
 	}
 	cellW := graph.cellWidth()
 
