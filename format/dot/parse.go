@@ -778,24 +778,6 @@ func (context *parserContext) ensureVertex(src ast.Vertex) []*layout.Node {
 func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlines *outlines) {
 	var color layout.Color
 	filled := false
-	defer func() {
-		// style=filled without fillcolor fills with the outline color
-		if filled && node.FillColor == nil && color != nil {
-			node.FillColor = color
-		}
-
-		// the shape's outlines unless set otherwise
-		if !outlines.set {
-			node.Peripheries = outlines.shape
-		}
-		if outlines.plain {
-			node.MinSize = layout.Vector{}
-		}
-		if outlines.point && outlines.width && outlines.height {
-			m := min(node.MinSize.X, node.MinSize.Y)
-			node.MinSize = layout.Vector{X: m, Y: m}
-		}
-	}()
 	for _, attr := range attrs {
 		switch attr.Key {
 		case "style":
@@ -852,6 +834,23 @@ func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlin
 			}
 		}
 	}
+
+	// style=filled without fillcolor fills with the outline color
+	if filled && node.FillColor == nil && color != nil {
+		node.FillColor = color
+	}
+
+	// the shape's outlines unless set otherwise
+	if !outlines.set {
+		node.Peripheries = outlines.shape
+	}
+	if outlines.plain {
+		node.MinSize = layout.Vector{}
+	}
+	if outlines.point && outlines.width && outlines.height {
+		m := min(node.MinSize.X, node.MinSize.Y)
+		node.MinSize = layout.Vector{X: m, Y: m}
+	}
 }
 
 // maxMinLen bounds minlen, since every rank an edge spans adds virtual
@@ -863,25 +862,6 @@ const maxMinLen = 1000
 // arrows dir implies, wherever they appear.
 func applyEdgeAttrs(graphID string, edge *layout.Edge, attrs []*ast.Attr) {
 	var head, tail layout.Arrow
-	defer func() {
-		switch lastAttr(attrs, "dir") {
-		case "back":
-			edge.ArrowHead, edge.ArrowTail = layout.ArrowNone, layout.ArrowNormal
-		case "both":
-			edge.ArrowHead, edge.ArrowTail = layout.ArrowNormal, layout.ArrowNormal
-		case "none":
-			edge.ArrowHead, edge.ArrowTail = layout.ArrowNone, layout.ArrowNone
-		case "forward":
-			edge.ArrowHead, edge.ArrowTail = layout.ArrowNormal, layout.ArrowNone
-		}
-
-		if head != "" {
-			edge.ArrowHead = head
-		}
-		if tail != "" {
-			edge.ArrowTail = tail
-		}
-	}()
 	for _, attr := range attrs {
 		switch attr.Key {
 		case "weight":
@@ -932,6 +912,24 @@ func applyEdgeAttrs(graphID string, edge *layout.Edge, attrs []*ast.Attr) {
 		case "tooltip":
 			setString(&edge.Tooltip, attr.Val)
 		}
+	}
+
+	switch lastAttr(attrs, "dir") {
+	case "back":
+		edge.ArrowHead, edge.ArrowTail = layout.ArrowNone, layout.ArrowNormal
+	case "both":
+		edge.ArrowHead, edge.ArrowTail = layout.ArrowNormal, layout.ArrowNormal
+	case "none":
+		edge.ArrowHead, edge.ArrowTail = layout.ArrowNone, layout.ArrowNone
+	case "forward":
+		edge.ArrowHead, edge.ArrowTail = layout.ArrowNormal, layout.ArrowNone
+	}
+
+	if head != "" {
+		edge.ArrowHead = head
+	}
+	if tail != "" {
+		edge.ArrowTail = tail
 	}
 }
 
