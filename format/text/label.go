@@ -442,7 +442,7 @@ func hug(g grid, owners []edgeID) {
 	// the lines of edge id, and of other edges, in the cells
 	lines := func(cells []point, id edgeID) (own, other bool) {
 		for _, p := range cells {
-			c := g.at(p.Y, p.X)
+			c := g.at(p.X, p.Y)
 			if c == nil || c.frame || c.text != 0 {
 				continue
 			}
@@ -527,7 +527,7 @@ func hug(g grid, owners []edgeID) {
 			if b.contains(p) {
 				return false // the blanks of the label itself
 			}
-			c := g.at(p.Y, p.X)
+			c := g.at(p.X, p.Y)
 			return c == nil || !blankCell(*c) && !c.glue || c.solid
 		})
 	}

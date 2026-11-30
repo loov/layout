@@ -176,7 +176,7 @@ func lost(c *canvas, g grid, l *layout.Layout) []*layout.Edge {
 	// beside a marker that is
 	touches := func(r, x int, node nodeID) bool {
 		for _, s := range steps {
-			q := g.at(r+s.Y, x+s.X)
+			q := g.at(x+s.X, r+s.Y)
 			if q == nil || !q.solid {
 				continue
 			}
@@ -185,7 +185,7 @@ func lost(c *canvas, g grid, l *layout.Layout) []*layout.Edge {
 			}
 			if q.node == 0 {
 				for _, t := range steps {
-					if n := g.at(r+s.Y+t.Y, x+s.X+t.X); n != nil && n.node == node {
+					if n := g.at(x+s.X+t.X, r+s.Y+t.Y); n != nil && n.node == node {
 						return true
 					}
 				}
@@ -206,7 +206,7 @@ func lost(c *canvas, g grid, l *layout.Layout) []*layout.Edge {
 		joined := false
 		for r := range g {
 			for x := range g[r] {
-				if seen[point{x, r}] || !ownsAny(g.at(r, x), id) {
+				if seen[point{x, r}] || !ownsAny(g.at(x, r), id) {
 					continue
 				}
 
@@ -221,7 +221,7 @@ func lost(c *canvas, g grid, l *layout.Layout) []*layout.Edge {
 					b = b || touches(p.Y, p.X, to)
 					for arm, s := range steps {
 						n := p.add(s)
-						if !seen[n] && owns(g.at(p.Y, p.X), arm, id) && owns(g.at(n.Y, n.X), back[arm], id) {
+						if !seen[n] && owns(g.at(p.X, p.Y), arm, id) && owns(g.at(n.X, n.Y), back[arm], id) {
 							seen[n] = true
 							stack = append(stack, n)
 						}

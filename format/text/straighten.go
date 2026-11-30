@@ -115,9 +115,9 @@ type move struct {
 // moves along the box. The line moves only through blanks, of one edge, and its runs
 // only grow over blanks and shrink over themselves.
 func slideTurn(moves []move, g grid, r, x int, dir uint8, shift int) ([]move, bool) {
-	blank := func(r, x int) bool { c := g.at(r, x); return c != nil && blankCell(*c) }
-	solid := func(r, x int) bool { c := g.at(r, x); return c != nil && c.solid }
-	turn := g.at(r, x)
+	blank := func(x, y int) bool { c := g.at(x, y); return c != nil && blankCell(*c) }
+	solid := func(x, y int) bool { c := g.at(x, y); return c != nil && c.solid }
+	turn := g.at(x, r)
 	if turn == nil || turn.lines&dir == 0 || !isTurn(turn.lines) {
 		return moves, false
 	}
@@ -159,14 +159,14 @@ func slideTurn(moves []move, g grid, r, x int, dir uint8, shift int) ([]move, bo
 			if c == x {
 				continue
 			}
-			p := g.at(y, c)
+			p := g.at(c, y)
 			// toward the run it shrinks over its own run, onto the turn at
 			// its far end where the line goes on straight; away from it,
 			// it grows over blanks
 			back := opposite(run)
 			end := c == x+shift && p.drawnBy(id, back) && p.lines == back|opposite(dirs&(up|down))
 			ownRun := p.drawnBy(id, left) && p.lines == left|right
-			if toward && !end && !ownRun || away && !blank(y, c) {
+			if toward && !end && !ownRun || away && !blank(c, y) {
 				return false
 			}
 			if end {
@@ -194,20 +194,20 @@ func slideTurn(moves []move, g grid, r, x int, dir uint8, shift int) ([]move, bo
 	}
 	vertical := lineCell(up | down)
 	for y := r + step; ; y += step {
-		p := g.at(y, x)
+		p := g.at(x, y)
 		switch {
 		case p == nil:
 			return moves, false
 		case p.drawnBy(id, up|down) && !p.solid:
 			// a line it crosses it crosses where it goes too, and leaves
 			// whole where it was; a cell off nodes, as unjog keeps
-			q := g.at(y, x+shift)
+			q := g.at(x+shift, y)
 			movable := q != nil && !q.solid && !q.keep && !q.glue && q.need == 0
 			other := movable && q.lines == left|right && q.ownerOn(left) != id
 			across := p.lines != up|down && other
 			upright := p.lines == up|down || p.lines == up|down|left|right
-			besideBox := solid(y, x+shift-1) || solid(y, x+shift+1)
-			if !upright || !blank(y, x+shift) && !across || besideBox {
+			besideBox := solid(x+shift-1, y) || solid(x+shift+1, y)
+			if !upright || !blank(x+shift, y) && !across || besideBox {
 				return moves, false
 			}
 			was := cell{r: ' '}
@@ -228,10 +228,10 @@ func slideTurn(moves []move, g grid, r, x int, dir uint8, shift int) ([]move, bo
 			continue
 		case p.solid && p.node == 0 && dir == down:
 			// an arrowhead onto the straight top of a box
-			below := g.at(y+1, x)
-			to := g.at(y+1, x+shift)
+			below := g.at(x, y+1)
+			to := g.at(x+shift, y+1)
 			sameBox := below != nil && to != nil && below.node != 0 && to.node == below.node && to.r == below.r
-			if p.style&pinned != 0 || !blank(y, x+shift) || !sameBox {
+			if p.style&pinned != 0 || !blank(x+shift, y) || !sameBox {
 				return moves, false
 			}
 			moves = append(moves, move{y, x, cell{r: ' '}}, move{y, x + shift, *p})
@@ -240,7 +240,7 @@ func slideTurn(moves []move, g grid, r, x int, dir uint8, shift int) ([]move, bo
 			return moves, turns(y, p.lines)
 		case p.solid && p.node != 0 && arms(p.r)&opposite(dir) != 0:
 			// a port on the side of a box moves along its straight side
-			to := g.at(y, x+shift)
+			to := g.at(x+shift, y)
 			if p.style&pinned != 0 || to == nil || to.node != p.node || arms(to.r) != left|right {
 				return moves, false
 			}
@@ -386,7 +386,7 @@ type unjogger struct {
 	oldDirs, newDirs, armsDirs []uint8
 }
 
-func (u *unjogger) at(p point) *cell { return u.g.at(p.Y, p.X) }
+func (u *unjogger) at(p point) *cell { return u.g.at(p.X, p.Y) }
 
 func (u *unjogger) markAt(p point) *rerouteMark {
 	g := u.g
@@ -685,7 +685,7 @@ func (u *unjogger) slide(r, c int) (moved bool) {
 
 // runeAt returns the character of the cell at p, 0 off the grid
 func (g grid) runeAt(p point) rune {
-	if q := g.at(p.Y, p.X); q != nil {
+	if q := g.at(p.X, p.Y); q != nil {
 		return q.r
 	}
 	return 0

@@ -464,12 +464,12 @@ type colorID uint16
 // grid is the cells of a drawing, by row
 type grid [][]cell
 
-// at returns the cell at row r and column x, or nil off the grid
-func (g grid) at(r, x int) *cell {
-	if r < 0 || r >= len(g) || x < 0 || x >= len(g[r]) {
+// at returns the cell at x, y, or nil off the grid
+func (g grid) at(x, y int) *cell {
+	if y < 0 || y >= len(g) || x < 0 || x >= len(g[y]) {
 		return nil
 	}
-	return &g[r][x]
+	return &g[y][x]
 }
 
 // point is the place of a cell: its column X and its row Y
