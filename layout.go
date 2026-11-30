@@ -441,6 +441,7 @@ func hierarchicalComponent(graphdef *lgraph, opts Options) {
 	c.fieldPorts()
 	c.order()
 	c.reserveEnds()
+	c.reserveLanes()
 	c.reserveFlatLabels()
 	c.sizeNodes()
 	c.reserveClusterLabels()
@@ -823,119 +824,119 @@ func (c *hierComponent) order() {
 // for them all (Rüegg et al., "Size- and Port-Aware Horizontal Node
 // Coordinate Assignment", 2015)
 func (c *hierComponent) reserveEnds() {
-	{
-		step := endSpacing / 2
-		switch {
-		case c.pack:
-			step = c.graphdef.EdgePadding / 2
-		case c.graphdef.ForText:
-			step = c.graphdef.cellWidth() / 2
+	step := endSpacing / 2
+	switch {
+	case c.pack:
+		step = c.graphdef.EdgePadding / 2
+	case c.graphdef.ForText:
+		step = c.graphdef.cellWidth() / 2
+	}
+	ends := map[*lnode][2]int{} // above and below, by rank
+	// merged ends take one end a group
+	type slot struct {
+		node  *lnode
+		below bool
+		group int
+	}
+	counted := map[slot]bool{}
+	count := func(tally map[*lnode][2]int, node *lnode, below bool, group int) {
+		k := slot{node, below, group}
+		if group != 0 && counted[k] {
+			return
 		}
-		ends := map[*lnode][2]int{} // above and below, by rank
-		// merged ends take one end a group
-		type slot struct {
-			node  *lnode
-			below bool
-			group int
+		counted[k] = true
+		// above, or before, at 0 and below, or after, at 1
+		e := tally[node]
+		if below {
+			e[1]++
+		} else {
+			e[0]++
 		}
-		counted := map[slot]bool{}
-		count := func(ends map[*lnode][2]int, node *lnode, below bool, group int) {
-			k := slot{node, below, group}
-			if group != 0 && counted[k] {
-				return
-			}
-			counted[k] = true
-			// above, or before, at 0 and below, or after, at 1
-			e := ends[node]
-			if below {
-				e[1]++
-			} else {
-				e[0]++
-			}
-			ends[node] = e
-		}
+		tally[node] = e
+	}
 
-		// sideways in text, flat edges leave along the top and bottom of
-		// the drawing, which are the sides of the frame here; they need a
-		// cell each across the frame, as ends between ranks do along it
-		flat := map[*lnode][2]int{} // before and after along the rank
-		for _, edge := range c.graphdef.Edges {
-			from, to := c.hends(edge)
-			// in text, ends at ports, and of loops, need a cell each on
-			// their side too
-			for i, end := range []struct {
-				node *lnode
-				port Compass
-			}{{edge.From, edge.FromPort}, {edge.To, edge.ToPort}} {
-				if !c.graphdef.ForText {
-					break
-				}
-				port := end.port // in the rank frame already, see hierarchical
-				if edge.loop() && port == CompassAuto {
-					port = East // see loopPath
-				}
-				group := c.graphdef.merged[edge][i]
-				switch port {
-				case North, NorthEast, NorthWest:
-					count(ends, end.node, false, group)
-				case South, SouthEast, SouthWest:
-					count(ends, end.node, true, group)
-				case West:
-					count(flat, end.node, false, group)
-				case East:
-					count(flat, end.node, true, group)
-				}
+	// sideways in text, flat edges leave along the top and bottom of
+	// the drawing, which are the sides of the frame here; they need a
+	// cell each across the frame, as ends between ranks do along it
+	flat := map[*lnode][2]int{} // before and after along the rank
+	for _, edge := range c.graphdef.Edges {
+		from, to := c.hends(edge)
+		// in text, ends at ports, and of loops, need a cell each on
+		// their side too
+		for i, end := range []struct {
+			node *lnode
+			port Compass
+		}{{edge.From, edge.FromPort}, {edge.To, edge.ToPort}} {
+			if !c.graphdef.ForText {
+				break
 			}
-			if from.Rank == to.Rank {
-				if c.graphdef.ForText && c.pack && !edge.loop() {
-					count(flat, edge.From, from.Pos < to.Pos, c.graphdef.mergeGroup(edge, true))
-					count(flat, edge.To, to.Pos < from.Pos, c.graphdef.mergeGroup(edge, false))
-				}
-				continue // loops and flat edges leave sideways
+			port := end.port // in the rank frame already, see hierarchical
+			if edge.loop() && port == CompassAuto {
+				port = East // see loopPath
 			}
-			below := from.Rank < to.Rank
-			if edge.FromPort == CompassAuto {
-				count(ends, edge.From, below, c.graphdef.mergeGroup(edge, true))
-			}
-			if edge.ToPort == CompassAuto {
-				count(ends, edge.To, !below, c.graphdef.mergeGroup(edge, false))
+			group := c.graphdef.merged[edge][i]
+			switch port {
+			case North, NorthEast, NorthWest:
+				count(ends, end.node, false, group)
+			case South, SouthEast, SouthWest:
+				count(ends, end.node, true, group)
+			case West:
+				count(flat, end.node, false, group)
+			case East:
+				count(flat, end.node, true, group)
 			}
 		}
-
-		for node, e := range flat {
-			if node.Shape == PointShape {
-				continue
+		if from.Rank == to.Rank {
+			if c.graphdef.ForText && c.pack && !edge.loop() {
+				count(flat, edge.From, from.Pos < to.Pos, c.graphdef.mergeGroup(edge, true))
+				count(flat, edge.To, to.Pos < from.Pos, c.graphdef.mergeGroup(edge, false))
 			}
-
-			// a line each across the frame, a column sideways
-			node.reserveHalfHeight(Length(max(e[0], e[1])+1) * c.graphdef.cell().Y / 2)
+			continue // loops and flat edges leave sideways
 		}
-
-		for node, e := range ends {
-			if node.Shape == PointShape || len(node.Ports) > 0 {
-				continue // edges meet at the dot; ports stay where they are
-			}
-			grow := Length(max(e[0], e[1])+1)*step + outlines(node) - node.Radius.X
-			if !c.pack && !c.graphdef.ForText {
-				// at most twice as wide: past that ends crowd rather
-				// than the node dwarf its neighbors; packed ends and text
-				// need their room to draw
-				grow = min(grow, node.Radius.X)
-			}
-			if grow <= 0 {
-				continue
-			}
-			pad := Vector{X: grow}
-			if node.Shape == Circle || node.Shape == Square {
-				pad.Y = grow
-			}
-			node.Radius = node.Radius.Add(pad)
-			node.pad = node.pad.Add(pad)
+		below := from.Rank < to.Rank
+		if edge.FromPort == CompassAuto {
+			count(ends, edge.From, below, c.graphdef.mergeGroup(edge, true))
+		}
+		if edge.ToPort == CompassAuto {
+			count(ends, edge.To, !below, c.graphdef.mergeGroup(edge, false))
 		}
 	}
 
-	// edges along a rank between the same nodes run side by side, see
-	// assignPaths, so their nodes need room across the rank for them all
+	for node, e := range flat {
+		if node.Shape == PointShape {
+			continue
+		}
+
+		// a line each across the frame, a column sideways
+		node.reserveHalfHeight(Length(max(e[0], e[1])+1) * c.graphdef.cell().Y / 2)
+	}
+
+	for node, e := range ends {
+		if node.Shape == PointShape || len(node.Ports) > 0 {
+			continue // edges meet at the dot; ports stay where they are
+		}
+		grow := Length(max(e[0], e[1])+1)*step + outlines(node) - node.Radius.X
+		if !c.pack && !c.graphdef.ForText {
+			// at most twice as wide: past that ends crowd rather
+			// than the node dwarf its neighbors; packed ends and text
+			// need their room to draw
+			grow = min(grow, node.Radius.X)
+		}
+		if grow <= 0 {
+			continue
+		}
+		pad := Vector{X: grow}
+		if node.Shape == Circle || node.Shape == Square {
+			pad.Y = grow
+		}
+		node.Radius = node.Radius.Add(pad)
+		node.pad = node.pad.Add(pad)
+	}
+}
+
+// reserveLanes makes room across the rank for edges along it between
+// the same nodes, which run side by side, see assignPaths
+func (c *hierComponent) reserveLanes() {
 	lanes := map[[2]hier.ID]int{}
 	for _, edge := range c.graphdef.Edges {
 		from, to := c.hends(edge)
