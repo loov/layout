@@ -62,35 +62,7 @@ func turnNodes(graph *Graph, opts Options) map[*Node]Orientation {
 		l = try(orient)
 	}
 
-	// the turnable nodes on the wires of each, see portSets
-	sets := portSets{}
-	for _, edge := range graph.Edges {
-		if netEdge(edge) {
-			sets.join(edge)
-		}
-	}
-	onWire := map[port][]*Node{}
-	for _, edge := range graph.Edges {
-		if !netEdge(edge) {
-			continue
-		}
-		r := sets.root(port{edge.From, edge.FromField})
-		for _, node := range []*Node{edge.From, edge.To} {
-			if node.Turns != 0 && !slices.Contains(onWire[r], node) {
-				onWire[r] = append(onWire[r], node)
-			}
-		}
-	}
-	neighbors := map[*Node][]*Node{}
-	for _, nodes := range onWire {
-		for _, a := range nodes {
-			for _, b := range nodes {
-				if a != b && !hanging[b] && !slices.Contains(neighbors[a], b) {
-					neighbors[a] = append(neighbors[a], b)
-				}
-			}
-		}
-	}
+	neighbors := turnNeighbors(graph, hanging)
 
 	// a layout for every other orientation of every node, in sweeps
 	// while one helps, and with the nodes on its wires turned again to
@@ -126,6 +98,34 @@ func turnNodes(graph *Graph, opts Options) map[*Node]Orientation {
 		}
 	}
 	return bestOrient
+}
+
+// turnNeighbors returns for each node that may turn the others on its
+// wires that may turn, but not those that hang from a port, see pickTurns.
+func turnNeighbors(graph *Graph, hanging map[*Node]bool) map[*Node][]*Node {
+	ids := wireIDs(graph.Edges)
+	onWire := map[int][]*Node{}
+	for i, edge := range graph.Edges {
+		if ids[i] < 0 {
+			continue
+		}
+		for _, node := range []*Node{edge.From, edge.To} {
+			if node.Turns != 0 && !slices.Contains(onWire[ids[i]], node) {
+				onWire[ids[i]] = append(onWire[ids[i]], node)
+			}
+		}
+	}
+	neighbors := map[*Node][]*Node{}
+	for _, nodes := range onWire {
+		for _, a := range nodes {
+			for _, b := range nodes {
+				if a != b && !hanging[b] && !slices.Contains(neighbors[a], b) {
+					neighbors[a] = append(neighbors[a], b)
+				}
+			}
+		}
+	}
+	return neighbors
 }
 
 // turn turns the nodes as orient says: their records restack, see
