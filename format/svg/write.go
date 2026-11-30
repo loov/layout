@@ -339,33 +339,9 @@ func Write(w io.Writer, l *layout.Layout) error {
 			// TODO: log invalid path
 			continue
 		}
-
-		if asWire(edge) {
-			svg.writeEdgeLabels(graph, edge, path)
-			continue
+		if !asWire(edge) {
+			svg.writeEdge(graph, edge, path)
 		}
-
-		svg.write("<path class='edge'")
-		if marker := markerID(edge.HeadMarker()); marker != "" {
-			svg.write(" marker-end='url(#%v)'", marker)
-		}
-		if marker := markerID(edge.ArrowTail); marker != "" {
-			svg.write(" marker-start='url(#%v)'", marker)
-		}
-
-		svg.write(" stroke='%v'", dkcolor(edge.LineColor))
-		svg.writeStroke(edge.LineWidth, edge.LineStyle)
-		radius := graph.CornerRadius()
-		if graph.Splines == layout.SplinesPolyline || graph.Splines == layout.SplinesOrtho {
-			radius = 0
-		}
-		svg.write(" d='%v'>", roundedPath(path.Path, radius, graph.EdgePadding))
-
-		if edge.Tooltip != "" {
-			svg.write("<title>%v</title>", escapeString(edge.Tooltip))
-		}
-
-		svg.write("</path>")
 		svg.writeEdgeLabels(graph, edge, path)
 	}
 
@@ -433,6 +409,30 @@ func (svg *writer) writeWires(l *layout.Layout) {
 }
 
 // writeEdgeLabels draws the labels of an edge
+// writeEdge writes the line of an edge drawn on its own, not as a wire
+func (svg *writer) writeEdge(graph *layout.Graph, edge *layout.Edge, path layout.EdgePath) {
+	svg.write("<path class='edge'")
+	if marker := markerID(edge.HeadMarker()); marker != "" {
+		svg.write(" marker-end='url(#%v)'", marker)
+	}
+	if marker := markerID(edge.ArrowTail); marker != "" {
+		svg.write(" marker-start='url(#%v)'", marker)
+	}
+
+	svg.write(" stroke='%v'", dkcolor(edge.LineColor))
+	svg.writeStroke(edge.LineWidth, edge.LineStyle)
+	radius := graph.CornerRadius()
+	if graph.Splines == layout.SplinesPolyline || graph.Splines == layout.SplinesOrtho {
+		radius = 0
+	}
+	svg.write(" d='%v'>", roundedPath(path.Path, radius, graph.EdgePadding))
+
+	if edge.Tooltip != "" {
+		svg.write("<title>%v</title>", escapeString(edge.Tooltip))
+	}
+	svg.write("</path>")
+}
+
 func (svg *writer) writeEdgeLabels(graph *layout.Graph, edge *layout.Edge, path layout.EdgePath) {
 	for _, label := range path.Labels(edge) {
 		if label.Text != "" {
