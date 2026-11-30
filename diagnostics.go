@@ -203,7 +203,7 @@ func newDiagnosis(graph *lgraph) *diagnosis {
 // drawn returns the path of edge as drawn, rounded corners flattened
 func (d *diagnosis) drawn(edge *ledge) Path {
 	if d.graph.Splines == SplinesRounded {
-		return flattenPath(edge.Path, 2*d.graph.RowPadding, d.graph.EdgePadding)
+		return flattenPath(edge.Path, d.graph.CornerRadius(), d.graph.EdgePadding)
 	}
 	return edge.Path
 }

@@ -13,7 +13,7 @@ func layoutPinned(graph *lgraph) {
 	for _, edge := range graph.Edges {
 		given[edge] = !edge.LabelPos.IsZero()
 	}
-	defer nudgeLabels(graph.Edges, graph.Nodes, graph.Clusters, graph.EdgePadding, 2*graph.RowPadding, given)
+	defer nudgeLabels(graph.Edges, graph.Nodes, graph.Clusters, graph.EdgePadding, graph.CornerRadius(), given)
 	pairs := newPairs(graph)
 	for _, edge := range graph.Edges {
 		if len(edge.Path) < 2 {

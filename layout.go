@@ -1468,7 +1468,7 @@ func (c *hierComponent) clearClusterLabels() {
 func (c *hierComponent) finish() {
 	c.route()
 	c.placeFlatLabels()
-	nudgeLabels(c.graphdef.Edges, c.graphdef.Nodes, c.graphdef.Clusters, c.graphdef.EdgePadding, 2*c.graphdef.RowPadding, nil)
+	nudgeLabels(c.graphdef.Edges, c.graphdef.Nodes, c.graphdef.Clusters, c.graphdef.EdgePadding, c.graphdef.CornerRadius(), nil)
 }
 
 // route places the nodes, clusters and edges; the edges don't route
@@ -1871,7 +1871,7 @@ func (c *hierComponent) shapePaths() {
 		spreadEnds(c.graphdef, endSpacing)
 	}
 	if c.graphdef.Splines == SplinesRounded {
-		clearCorners(c.graphdef.Edges, c.graphdef.Nodes, 2*c.graphdef.RowPadding, c.graphdef.EdgePadding)
+		clearCorners(c.graphdef.Edges, c.graphdef.Nodes, c.graphdef.CornerRadius(), c.graphdef.EdgePadding)
 	}
 	if c.graphdef.Splines == SplinesLine {
 		for _, edge := range c.graphdef.Edges {

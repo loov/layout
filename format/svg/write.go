@@ -355,7 +355,7 @@ func Write(w io.Writer, l *layout.Layout) error {
 
 		svg.write(" stroke='%v'", dkcolor(edge.LineColor))
 		svg.writeStroke(edge.LineWidth, edge.LineStyle)
-		radius := 2 * graph.RowPadding
+		radius := graph.CornerRadius()
 		if graph.Splines == layout.SplinesPolyline || graph.Splines == layout.SplinesOrtho {
 			radius = 0
 		}
