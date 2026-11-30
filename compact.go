@@ -1304,9 +1304,6 @@ func (p *compactPass) constraints() (cons []constraint) {
 // every object looks back along each of its rows only until the objects
 // between keep anything further back apart from it.
 func (p *compactPass) separations() ([]constraint, [][2]rowSpan) {
-	// a gap that keeps nothing apart, low enough that no sum of gaps
-	// through it implies a pair is kept apart
-	const free = -1 << 40
 	objs := p.objs
 	varOf := p.varOf
 	grid := p.grid
@@ -1315,53 +1312,13 @@ func (p *compactPass) separations() ([]constraint, [][2]rowSpan) {
 	most := max(grid.space, 2*grid.lineSpace, grid.trackSpace) + grid.lineSpace
 
 	// objects in the order their pairs are oriented: by middle, then index
-	byRank := make([]int, len(objs))
-	for i := range byRank {
-		byRank[i] = i
+	byMiddle := make([]int, len(objs))
+	for i := range byMiddle {
+		byMiddle[i] = i
 	}
-	slices.SortFunc(byRank, func(a, b int) int {
+	slices.SortFunc(byMiddle, func(a, b int) int {
 		return cmp.Or(objs[a].lo+objs[a].hi-objs[b].lo-objs[b].hi, a-b)
 	})
-
-	// gap returns the cells that the objects i and j, i first, keep
-	// between them: as many as they have when they move together, and
-	// free for a node and the run of an edge past its corner, see own,
-	// which nothing implied through them may count on either
-	gap := func(i, j int) int {
-		a, b := objs[i], objs[j]
-		dist := b.lo - a.hi
-		if varOf[a.item] == varOf[b.item] {
-			return dist
-		}
-		if a.apart(b) && p.own(a, b) {
-			return free
-		}
-		// the label on top of a cluster's frame only touches the side
-		// of a frame ending in the row above it: stacked frames move
-		// along each other freely
-		clusterLabel := func(o rigid) bool { return o.kind == labelKind && o.index < 0 }
-		if (a.kind == borderKind && clusterLabel(b) || b.kind == borderKind && clusterLabel(a)) && (a.c1 < b.c0 || b.c1 < a.c0) {
-			return free
-		}
-
-		// the halves of a run split by a jog, see jogAxis
-		if a.nextRun(b) && p.jogGroup[edgeAt{a.index, max(a.group, b.group)}] {
-			return free
-		}
-		if grid.text && p.plain(a) && p.plain(b) {
-			// the blank frames of nodes without outline keep their texts
-			// apart already, and may share a cell: the boxes touch, as
-			// sharp as their sides lie, but don't overlap
-			over := p.l.Nodes[a.index].Right() - p.l.Nodes[b.index].Left()
-			return dist + min(int(math.Ceil(float64(over/p.cell.X)-1e-6)), 0)
-		}
-		need := p.need(a, b)
-		crowded := func(o rigid) bool { return o.kind == runKind && p.crowded[o.index] }
-		if !a.marker && !b.marker && (crowded(a) || crowded(b)) {
-			need += grid.lineSpace // room to draw them apart, see crowded
-		}
-		return min(need, dist)
-	}
 
 	// Any two objects in one of the rows near pair, as each covers its
 	// rows and lineSpace more below them. A marker keeps only its own
@@ -1381,12 +1338,12 @@ func (p *compactPass) separations() ([]constraint, [][2]rowSpan) {
 	others = slices.Compact(others)
 	slices.Sort(markerRows)
 	markerRows = slices.Compact(markerRows)
-	near := p.rowsOf(byRank, others, func(o rigid) (int, int, bool) {
+	near := p.rowsOf(byMiddle, others, func(o rigid) (int, int, bool) {
 		return o.c0, o.c1 + grid.lineSpace, !o.hidden && !o.marker
-	}, gap)
-	along := p.rowsOf(byRank, markerRows, func(o rigid) (int, int, bool) {
+	}, p.gap)
+	along := p.rowsOf(byMiddle, markerRows, func(o rigid) (int, int, bool) {
 		return o.c0, o.c1, !o.hidden
-	}, gap)
+	}, p.gap)
 
 	// pairs go in order of the first row of one object and then of the
 	// other, as network simplex breaks ties by the order it gets them in
@@ -1430,7 +1387,7 @@ func (p *compactPass) separations() ([]constraint, [][2]rowSpan) {
 						implied[a] = false
 						found = append(found, a)
 					}
-					if i < pc-1 && !implied[a] && q[pc]-q[i]-(o.hi-o.lo) >= gap(a, c) {
+					if i < pc-1 && !implied[a] && q[pc]-q[i]-(o.hi-o.lo) >= p.gap(a, c) {
 						implied[a] = true
 					}
 				}
@@ -1439,10 +1396,10 @@ func (p *compactPass) separations() ([]constraint, [][2]rowSpan) {
 		walk(near, false)
 		walk(along, true)
 		for _, a := range found {
-			if !implied[a] && gap(a, c) != free {
+			if !implied[a] && p.gap(a, c) != freeGap {
 				x, y := pos[a], pos[c]
 				key := uint64(min(x, y))<<32 | uint64(max(x, y))
-				con := constraint{varOf[objs[a].item], varOf[o.item], gap(a, c) - (o.lo - objs[a].hi), false}
+				con := constraint{varOf[objs[a].item], varOf[o.item], p.gap(a, c) - (o.lo - objs[a].hi), false}
 				rows := [2]rowSpan{objs[a].rows(), o.rows()}
 				pairs = append(pairs, pair{key, con, rows})
 			}
@@ -1459,8 +1416,52 @@ func (p *compactPass) separations() ([]constraint, [][2]rowSpan) {
 	return cons, spans
 }
 
+// freeGap is a gap that keeps nothing apart, low enough that no sum of
+// gaps through it implies a pair is kept apart, see separations
+const freeGap = -1 << 40
+
+// gap returns the cells that the objects i and j, i first, keep between
+// them: as many as they have when they move together, and freeGap for a
+// node and the run of an edge past its corner, see own, which nothing
+// implied through them may count on either
+func (p *compactPass) gap(i, j int) int {
+	a, b := p.objs[i], p.objs[j]
+	dist := b.lo - a.hi
+	if p.varOf[a.item] == p.varOf[b.item] {
+		return dist
+	}
+	if a.apart(b) && p.own(a, b) {
+		return freeGap
+	}
+	// the label on top of a cluster's frame only touches the side of a
+	// frame ending in the row above it: stacked frames move along each
+	// other freely
+	clusterLabel := func(o rigid) bool { return o.kind == labelKind && o.index < 0 }
+	if (a.kind == borderKind && clusterLabel(b) || b.kind == borderKind && clusterLabel(a)) && (a.c1 < b.c0 || b.c1 < a.c0) {
+		return freeGap
+	}
+
+	// the halves of a run split by a jog, see jogAxis
+	if a.nextRun(b) && p.jogGroup[edgeAt{a.index, max(a.group, b.group)}] {
+		return freeGap
+	}
+	if p.grid.text && p.plain(a) && p.plain(b) {
+		// the blank frames of nodes without outline keep their texts
+		// apart already, and may share a cell: the boxes touch, as sharp
+		// as their sides lie, but don't overlap
+		over := p.l.Nodes[a.index].Right() - p.l.Nodes[b.index].Left()
+		return dist + min(int(math.Ceil(float64(over/p.cell.X)-1e-6)), 0)
+	}
+	need := p.need(a, b)
+	crowded := func(o rigid) bool { return o.kind == runKind && p.crowded[o.index] }
+	if !a.marker && !b.marker && (crowded(a) || crowded(b)) {
+		need += p.grid.lineSpace // room to draw them apart, see crowded
+	}
+	return min(need, dist)
+}
+
 // rowSet is the objects in a set of rows, each row in the order of
-// byRank, with the gaps that keep them apart
+// byMiddle, see separations, with the gaps that keep them apart
 type rowSet struct {
 	start []int // where every row starts in objs, q and qmax
 	objs  []int
@@ -1481,7 +1482,7 @@ func (rs *rowSet) row(r int) (objs, q, qmax []int) {
 // rowsOf returns the objects in the rows that start at starts, which end
 // where the next starts; span returns the rows an object covers, which
 // start and end with rows of starts, and whether it is in any
-func (p *compactPass) rowsOf(byRank, starts []int, span func(rigid) (lo, hi int, ok bool), gap func(i, j int) int) *rowSet {
+func (p *compactPass) rowsOf(byMiddle, starts []int, span func(rigid) (lo, hi int, ok bool), gap func(i, j int) int) *rowSet {
 	n := len(p.objs)
 	rs := &rowSet{start: make([]int, len(starts)+1), first: make([]int, n), last: make([]int, n), atStart: make([]int, n)}
 	total := 0
@@ -1504,7 +1505,7 @@ func (p *compactPass) rowsOf(byRank, starts []int, span func(rigid) (lo, hi int,
 	}
 	rs.objs, rs.q, rs.qmax, rs.at = make([]int, total), make([]int, total), make([]int, total), make([]int, total)
 	fill := slices.Clone(rs.start[:len(starts)])
-	for _, i := range byRank {
+	for _, i := range byMiddle {
 		for r := rs.first[i]; r <= rs.last[i]; r++ {
 			rs.at[rs.atStart[i]+r-rs.first[i]] = fill[r] - rs.start[r]
 			rs.objs[fill[r]] = i
