@@ -26,101 +26,39 @@ func RankNetworkSimplex(graph *Graph) {
 	}
 
 	// contract same-rank groups
-	rep := make([]int, graph.NodeCount())
-	for i := range rep {
-		rep[i] = i
-	}
-	find := func(i int) int {
-		for rep[i] != i {
-			rep[i] = rep[rep[i]]
-			i = rep[i]
-		}
-		return i
-	}
-
-	unify := func(group Nodes) {
-		if len(group) < 2 {
-			return
-		}
-		for _, node := range group[1:] {
-			rep[find(int(node.ID))] = find(int(group[0].ID))
-		}
-	}
-
+	c := newContraction(graph)
 	for _, group := range graph.SameRank {
-		unify(group)
+		c.unify(group)
 	}
-	if len(graph.MinRank) > 0 {
-		unify(graph.MinRank)
-	}
-	if len(graph.MaxRank) > 0 {
-		unify(graph.MaxRank)
-	}
-	var (
-		verts, source, sink int
-		index               []int // contracted vertex index by node id
-		edges               []rankEdge
-	)
-	contract := func() {
-		verts = 0
-		index = make([]int, graph.NodeCount())
-		for i := range index {
-			index[i] = -1
-		}
-		for _, node := range graph.Nodes {
-			r := find(int(node.ID))
-			if index[r] < 0 {
-				index[r] = verts
-				verts++
-			}
-			index[node.ID] = index[r]
-		}
-
-		source, sink = -1, -1
-		if len(graph.MinRank) > 0 {
-			source = index[graph.MinRank[0].ID]
-		}
-		if len(graph.MaxRank) > 0 {
-			sink = index[graph.MaxRank[0].ID]
-		}
-		edges = edges[:0]
-		for _, src := range graph.Nodes {
-			for _, dst := range src.Out {
-				u, v := index[src.ID], index[dst.ID]
-				if u == v || v == source || u == sink {
-					continue // inside a group, or contradicting a min/max pin
-				}
-				edges = append(edges, rankEdge{int32(u), int32(v), graph.Weight(src, dst), graph.MinLen(src, dst)})
-			}
-		}
-	}
-
-	contract()
+	c.unify(graph.MinRank)
+	c.unify(graph.MaxRank)
+	c.contract()
 
 	// contracting groups can close cycles; a cycle of edges that may be
 	// flat puts its vertices on one rank, any other cycle contradicts the
 	// groups and loses an edge
-	if comp, count := flatComponents(verts, edges); count < verts {
+	if comp, count := flatComponents(c.verts, c.edges); count < c.verts {
 		first := make([]*Node, count)
 		for _, node := range graph.Nodes {
-			if c := comp[index[node.ID]]; first[c] == nil {
-				first[c] = node
+			if k := comp[c.index[node.ID]]; first[k] == nil {
+				first[k] = node
 			} else {
-				unify(Nodes{first[c], node})
+				c.unify(Nodes{first[k], node})
 			}
 		}
 
-		contract()
+		c.contract()
 	}
-	edges = dropBackEdges(verts, edges)
+	edges := dropBackEdges(c.verts, c.edges)
 
-	s := &simplex{n: int32(verts)}
+	s := &simplex{n: int32(c.verts)}
 	for _, e := range edges {
 		s.addEdge(e.tail, e.head, e.weight, e.minlen)
 	}
 
 	// zero weight edges keep the artificial source first and sink last
-	for v := range verts {
+	source, sink := c.source, c.sink
+	for v := range c.verts {
 		if source >= 0 && v != source {
 			s.addEdge(int32(source), int32(v), 0, 0)
 		}
@@ -132,7 +70,84 @@ func RankNetworkSimplex(graph *Graph) {
 	s.run()
 
 	for _, node := range graph.Nodes {
-		node.Rank = int(s.rank[index[node.ID]])
+		node.Rank = int(s.rank[c.index[node.ID]])
+	}
+}
+
+// contraction merges the nodes that share a rank into one vertex each,
+// with union-find over node ids
+type contraction struct {
+	graph *Graph
+	rep   []int // union-find parent by node id
+
+	// set by contract
+	verts        int   // number of contracted vertices
+	source, sink int   // vertices of MinRank and MaxRank, -1 when unset
+	index        []int // contracted vertex by node id
+	edges        []rankEdge
+}
+
+func newContraction(graph *Graph) *contraction {
+	rep := make([]int, graph.NodeCount())
+	for i := range rep {
+		rep[i] = i
+	}
+	return &contraction{graph: graph, rep: rep}
+}
+
+// find returns the representative of node id i
+func (c *contraction) find(i int) int {
+	for c.rep[i] != i {
+		c.rep[i] = c.rep[c.rep[i]]
+		i = c.rep[i]
+	}
+	return i
+}
+
+// unify puts the nodes of group on one rank
+func (c *contraction) unify(group Nodes) {
+	if len(group) < 2 {
+		return
+	}
+	for _, node := range group[1:] {
+		c.rep[c.find(int(node.ID))] = c.find(int(group[0].ID))
+	}
+}
+
+// contract numbers the vertices of the groups unified so far and collects
+// the edges between them
+func (c *contraction) contract() {
+	graph := c.graph
+	c.verts = 0
+	c.index = make([]int, graph.NodeCount())
+	for i := range c.index {
+		c.index[i] = -1
+	}
+	for _, node := range graph.Nodes {
+		r := c.find(int(node.ID))
+		if c.index[r] < 0 {
+			c.index[r] = c.verts
+			c.verts++
+		}
+		c.index[node.ID] = c.index[r]
+	}
+
+	c.source, c.sink = -1, -1
+	if len(graph.MinRank) > 0 {
+		c.source = c.index[graph.MinRank[0].ID]
+	}
+	if len(graph.MaxRank) > 0 {
+		c.sink = c.index[graph.MaxRank[0].ID]
+	}
+	c.edges = c.edges[:0]
+	for _, src := range graph.Nodes {
+		for _, dst := range src.Out {
+			u, v := c.index[src.ID], c.index[dst.ID]
+			if u == v || v == c.source || u == c.sink {
+				continue // inside a group, or contradicting a min/max pin
+			}
+			c.edges = append(c.edges, rankEdge{int32(u), int32(v), graph.Weight(src, dst), graph.MinLen(src, dst)})
+		}
 	}
 }
 
