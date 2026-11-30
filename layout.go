@@ -1896,9 +1896,9 @@ func (c *hierComponent) shapePaths() {
 // to bottom, clear of the borders of the nodes, and below in the frame
 // otherwise, which is right of the edge sideways
 func (c *hierComponent) placeFlatLabels() {
-	flat := Length(1)
+	side := Length(1) // labels between neighbors go below, or above at -1
 	if c.graphdef.RankDir == TopToBottom {
-		flat = -1
+		side = -1
 	}
 	for _, edge := range c.graphdef.Edges {
 		from, to := c.hends(edge)
@@ -1908,10 +1908,10 @@ func (c *hierComponent) placeFlatLabels() {
 		if besideOnRank(from, to) {
 			a, b := edge.Path[0], edge.Path[len(edge.Path)-1]
 			y := max(a.Y, b.Y)
-			if flat < 0 {
+			if side < 0 {
 				y = min(a.Y, b.Y)
 			}
-			edge.LabelPos = Vector{X: midpoint(a, b).X, Y: y + flat*(c.graphdef.EdgePadding+edge.LabelRadius.Y)}
+			edge.LabelPos = Vector{X: midpoint(a, b).X, Y: y + side*(c.graphdef.EdgePadding+edge.LabelRadius.Y)}
 			continue
 		}
 		top := 0
