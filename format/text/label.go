@@ -439,25 +439,23 @@ func (c *canvas) blank(x, y, w, h int) bool {
 // slides lines without their labels, moves across blanks to the nearest
 // one, a blank short of it. owners holds the edge of each label id.
 func hug(g grid, owners []edgeID) {
-	// the lines of edge id, and of other edges, in the cells
-	lines := func(cells []point, id edgeID) (own, other bool) {
-		for _, p := range cells {
-			c := g.at(p.X, p.Y)
-			if c == nil || c.frame || c.text != 0 {
-				continue
-			}
-			o, x := c.linesBy(id)
-			own, other = own || o, other || x
+	boxes, inked, ids := labelBoxes(g)
+	for _, id := range ids {
+		b := boxes[id]
+		edge := owners[id]
+		if v, ok := inked[id]; ok && pullToOwn(g, b, v, edge) {
+			continue
 		}
-
-		return own, other
+		stepOffOther(g, b, edge)
 	}
+}
 
-	// the box of every label, and of its characters without the blanks
-	// around them, and the labels in reading order, which is the order
-	// they move in, as one can take the cell another wants
-	boxes := map[edgeID]cellBox{}
-	inked := map[edgeID]cellBox{}
+// labelBoxes returns the box of every label in g, and of its characters
+// without the blanks around them, and the labels in reading order, which
+// is the order they move in, as one can take the cell another wants
+func labelBoxes(g grid) (boxes, inked map[edgeID]cellBox, ids []edgeID) {
+	boxes = map[edgeID]cellBox{}
+	inked = map[edgeID]cellBox{}
 	grow := func(boxes map[edgeID]cellBox, id edgeID, r, x int) {
 		b, ok := boxes[id]
 		if !ok {
@@ -466,7 +464,6 @@ func hug(g grid, owners []edgeID) {
 		boxes[id] = cellBox{point{min(b.Min.X, x), min(b.Min.Y, r)}, point{max(b.Max.X, x), max(b.Max.Y, r)}}
 	}
 
-	var ids []edgeID
 	for r, row := range g {
 		for x, c := range row {
 			if c.text == 0 {
@@ -482,105 +479,128 @@ func hug(g grid, owners []edgeID) {
 		}
 	}
 
-	// the cells of a side of b, n cells out
-	side := func(b cellBox, dir uint8, n int) []point {
-		var cells []point
-		switch dir {
-		case left, right:
-			x := b.Min.X - n
-			if dir == right {
-				x = b.Max.X + n
-			}
-			for r := b.Min.Y; r <= b.Max.Y; r++ {
-				cells = append(cells, point{x, r})
-			}
-		default:
-			r := b.Min.Y - n
-			if dir == down {
-				r = b.Max.Y + n
-			}
-			for x := b.Min.X; x <= b.Max.X; x++ {
-				cells = append(cells, point{x, r})
-			}
-		}
+	return boxes, inked, ids
+}
 
-		return cells
-	}
-
-	// shift moves the cells of b n cells toward dir
-	shift := func(b cellBox, dir uint8, n int) {
-		cells := []cell{}
-		for p := range b.cells() {
-			cells = append(cells, g[p.Y][p.X])
-			g[p.Y][p.X] = cell{r: ' ', glue: true}
-		}
-		i := 0
-		for p := range b.cells() {
-			g[p.Y+n*dy(dir)][p.X+n*dx(dir)] = cells[i]
-			i++
+// pullToOwn moves the label in b, with its characters in v, across blanks
+// to a blank short of the nearest line of edge, when none comes within two
+// cells of it; it reports whether none did
+func pullToOwn(g grid, b, v cellBox, edge edgeID) bool {
+	near := false
+	for _, dir := range []uint8{up, down, left, right} {
+		for n := 1; n <= 2 && !near; n++ {
+			near, _ = linesIn(g, cellsOut(v, dir, n), edge)
 		}
 	}
-
-	// passable reports whether a label in b can move over cells
-	passable := func(cells []point, b cellBox) bool {
-		return !slices.ContainsFunc(cells, func(p point) bool {
-			if b.contains(p) {
-				return false // the blanks of the label itself
-			}
-			c := g.at(p.X, p.Y)
-			return c == nil || !blankCell(*c) && !c.glue || c.solid
-		})
+	if near {
+		return false
 	}
 
-	for _, id := range ids {
-		b := boxes[id]
-		edge := owners[id]
-		if v, ok := inked[id]; ok {
-			near := false
-			for _, dir := range []uint8{up, down, left, right} {
-				for n := 1; n <= 2 && !near; n++ {
-					near, _ = lines(side(v, dir, n), edge)
-				}
+	to, dist := uint8(0), 0
+	for _, dir := range []uint8{left, right, up, down} {
+		for n := 1; dist == 0 || n < dist; n++ {
+			cells := cellsOut(v, dir, n)
+			if own, other := linesIn(g, cells, edge); own && !other {
+				to, dist = dir, n
+				break
 			}
-			if !near {
-				to, dist := uint8(0), 0
-				for _, dir := range []uint8{left, right, up, down} {
-					for n := 1; dist == 0 || n < dist; n++ {
-						cells := side(v, dir, n)
-						if own, other := lines(cells, edge); own && !other {
-							to, dist = dir, n
-							break
-						}
-						if !passable(cells, b) {
-							break
-						}
-					}
-				}
-				if dist > 0 {
-					shift(b, to, dist-2)
-				}
-				continue
+			if !passable(g, cells, b) {
+				break
 			}
 		}
-		var ring []point
-		for _, dir := range []uint8{up, down, left, right} {
-			ring = append(ring, side(b, dir, 1)...)
-		}
-		if _, other := lines(ring, edge); !other {
+	}
+	if dist > 0 {
+		shiftBox(g, b, to, dist-2)
+	}
+	return true
+}
+
+// stepOffOther moves the label in b a cell onto a line of edge two cells
+// away, when the line of another edge runs right beside it
+func stepOffOther(g grid, b cellBox, edge edgeID) {
+	var ring []point
+	for _, dir := range []uint8{up, down, left, right} {
+		ring = append(ring, cellsOut(b, dir, 1)...)
+	}
+	if _, other := linesIn(g, ring, edge); !other {
+		return
+	}
+	for _, dir := range []uint8{left, right, up, down} {
+		if near, _ := linesIn(g, cellsOut(b, dir, 1), edge); near {
 			continue
 		}
-		for _, dir := range []uint8{left, right, up, down} {
-			if near, _ := lines(side(b, dir, 1), edge); near {
-				continue
-			}
-			if own, _ := lines(side(b, dir, 2), edge); !own {
-				continue
-			}
-			if !passable(side(b, dir, 1), b) {
-				continue
-			}
-			shift(b, dir, 1)
-			break
+		if own, _ := linesIn(g, cellsOut(b, dir, 2), edge); !own {
+			continue
+		}
+		if !passable(g, cellsOut(b, dir, 1), b) {
+			continue
+		}
+		shiftBox(g, b, dir, 1)
+		return
+	}
+}
+
+// linesIn reports whether lines of edge id, and of other edges, run in
+// the cells of g, leaving out frames and text
+func linesIn(g grid, cells []point, id edgeID) (own, other bool) {
+	for _, p := range cells {
+		c := g.at(p.X, p.Y)
+		if c == nil || c.frame || c.text != 0 {
+			continue
+		}
+		o, x := c.linesBy(id)
+		own, other = own || o, other || x
+	}
+
+	return own, other
+}
+
+// cellsOut returns the cells of the side of b toward dir, n cells out
+func cellsOut(b cellBox, dir uint8, n int) []point {
+	var cells []point
+	switch dir {
+	case left, right:
+		x := b.Min.X - n
+		if dir == right {
+			x = b.Max.X + n
+		}
+		for r := b.Min.Y; r <= b.Max.Y; r++ {
+			cells = append(cells, point{x, r})
+		}
+	default:
+		r := b.Min.Y - n
+		if dir == down {
+			r = b.Max.Y + n
+		}
+		for x := b.Min.X; x <= b.Max.X; x++ {
+			cells = append(cells, point{x, r})
 		}
 	}
+
+	return cells
+}
+
+// shiftBox moves the cells of b in g n cells toward dir
+func shiftBox(g grid, b cellBox, dir uint8, n int) {
+	cells := []cell{}
+	for p := range b.cells() {
+		cells = append(cells, g[p.Y][p.X])
+		g[p.Y][p.X] = cell{r: ' ', glue: true}
+	}
+	i := 0
+	for p := range b.cells() {
+		g[p.Y+n*dy(dir)][p.X+n*dx(dir)] = cells[i]
+		i++
+	}
+}
+
+// passable reports whether a label in b can move over cells of g
+func passable(g grid, cells []point, b cellBox) bool {
+	return !slices.ContainsFunc(cells, func(p point) bool {
+		if b.contains(p) {
+			return false // the blanks of the label itself
+		}
+		c := g.at(p.X, p.Y)
+		return c == nil || !blankCell(*c) && !c.glue || c.solid
+	})
 }
