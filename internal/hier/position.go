@@ -60,36 +60,18 @@ func Position(graph *Graph, align Align) {
 // the end. Order within the ranks is kept, so crossings don't change.
 func StraightenChains(graph *Graph) {
 	graph.assignPos()
-	for range 10 {
-		moved := false
-		for _, layer := range graph.ByRank {
-			for i, node := range layer {
-				if !node.IsChainLink() || node.IsBorder() {
-					continue
-				}
-
-				// align the anchors, where the edges actually pass
-				in, out := node.In[0], node.Out[0]
-				want := (in.Center.X+in.Anchor+out.Center.X+out.Anchor)/2 - node.Anchor
-				if i > 0 {
-					left := layer[i-1]
-					want = max(want, left.Center.X+left.Radius.X+node.Radius.X+graph.Apart(left, node))
-				}
-				if i+1 < len(layer) {
-					right := layer[i+1]
-					want = min(want, right.Center.X-right.Radius.X-node.Radius.X-graph.Apart(node, right))
-				}
-				if d := want - node.Center.X; d > 0.5 || d < -0.5 {
-					node.Center.X = want
-					moved = true
-				}
-			}
+	graph.settleChains(func(layer Nodes, i int, node *Node) bool {
+		// align the anchors, where the edges actually pass
+		in, out := node.In[0], node.Out[0]
+		want := (in.Center.X+in.Anchor+out.Center.X+out.Anchor)/2 - node.Anchor
+		left, right := graph.room(layer, i, float32(math.Inf(-1)), float32(math.Inf(1)))
+		want = min(max(want, left), right)
+		if d := want - node.Center.X; d > settleTolerance || d < -settleTolerance {
+			node.Center.X = want
+			return true
 		}
-
-		if !moved {
-			break
-		}
-	}
+		return false
+	})
 }
 
 // alignChains moves a virtual node in line with where its edge ends on
@@ -112,37 +94,46 @@ func alignChains(graph *Graph) {
 		b = out.Center.X + out.Anchor + to[kout] - from[kout]
 		return a, b
 	}
-	for range 10 {
+	graph.settleChains(func(layer Nodes, i int, node *Node) bool {
+		in, out := node.In[0], node.Out[0]
+		x := node.Center.X + node.Anchor
+		a, b := lineUp(node, in, out)
+		if abs(x-a) < settleTolerance || abs(x-b) < settleTolerance {
+			return false
+		}
+		left, right := graph.room(layer, i, lo+node.Radius.X, hi-node.Radius.X)
+		left, right = left+node.Anchor, right+node.Anchor
+		if abs(b-x) < abs(a-x) {
+			a, b = b, a
+		}
+		for _, want := range [2]float32{a, b} {
+			if want >= left && want <= right {
+				node.Center.X = want - node.Anchor
+				return true
+			}
+		}
+		return false
+	})
+}
+
+const (
+	// maxSettlePasses bounds the passes of settleChains; a move only
+	// makes room for its neighbors, so few passes still move anything
+	maxSettlePasses = 10
+	// settleTolerance is how far off where it wants to be a node may be
+	// and still count as in place
+	settleTolerance = 0.5
+)
+
+// settleChains calls move on the virtual nodes of long edges, other than
+// cluster borders, until none moves
+func (graph *Graph) settleChains(move func(layer Nodes, i int, node *Node) bool) {
+	for range maxSettlePasses {
 		moved := false
 		for _, layer := range graph.ByRank {
 			for i, node := range layer {
-				if !node.IsChainLink() || node.IsBorder() {
-					continue
-				}
-				in, out := node.In[0], node.Out[0]
-				x := node.Center.X + node.Anchor
-				a, b := lineUp(node, in, out)
-				if abs(x-a) < 0.5 || abs(x-b) < 0.5 {
-					continue
-				}
-				left, right := lo+node.Radius.X+node.Anchor, hi-node.Radius.X+node.Anchor
-				if i > 0 {
-					l := layer[i-1]
-					left = l.Center.X + l.Radius.X + node.Radius.X + node.Anchor + graph.Apart(l, node)
-				}
-				if i+1 < len(layer) {
-					r := layer[i+1]
-					right = r.Center.X - r.Radius.X - node.Radius.X + node.Anchor - graph.Apart(node, r)
-				}
-				if abs(b-x) < abs(a-x) {
-					a, b = b, a
-				}
-				for _, want := range [2]float32{a, b} {
-					if want >= left && want <= right {
-						node.Center.X = want - node.Anchor
-						moved = true
-						break
-					}
+				if node.IsChainLink() && !node.IsBorder() && move(layer, i, node) {
+					moved = true
 				}
 			}
 		}
@@ -150,6 +141,22 @@ func alignChains(graph *Graph) {
 			break
 		}
 	}
+}
+
+// room narrows left and right to where the center of layer[i] can go,
+// keeping Apart from the nodes beside it; unlike bounds, it works on
+// centers as they are rather than on whole units
+func (graph *Graph) room(layer Nodes, i int, left, right float32) (float32, float32) {
+	node := layer[i]
+	if i > 0 {
+		l := layer[i-1]
+		left = l.Center.X + l.Radius.X + node.Radius.X + graph.Apart(l, node)
+	}
+	if i+1 < len(layer) {
+		r := layer[i+1]
+		right = r.Center.X - r.Radius.X - node.Radius.X - graph.Apart(node, r)
+	}
+	return left, right
 }
 
 // endOffsets returns where, from the anchors of its ends, an edge
