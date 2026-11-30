@@ -22,6 +22,21 @@ func rgb(color layout.Color) uint32 {
 	return 1<<24 | uint32(r)<<16 | uint32(g)<<8 | uint32(b)
 }
 
+// black and white packed by rgb
+const (
+	blackRGB = 1 << 24
+	whiteRGB = 1<<24 | 0xFFFFFF
+)
+
+// the escape code parameters that reset the colors to the terminal's,
+// and the basic colors that stand out on a light or dark fill
+const (
+	resetFg     = "39"
+	resetBg     = "49"
+	ansiBlack   = 30
+	ansiBrWhite = 97
+)
+
 // channels returns the red, green and blue of a color packed by rgb
 func channels(color uint32) (r, g, b uint32) {
 	return color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF
@@ -65,13 +80,13 @@ func (opts *Options) codes(fg, bg uint32) (string, string) {
 		if bg == 0 {
 			bg = rgb(opts.Background)
 		}
-		f, b := "39", "49"
+		f, b := resetFg, resetBg
 		if bg != 0 {
 			b = code(48, bg)
 			if fg == 0 && lightness(bg) >= 0.5 {
-				fg = 1 << 24
+				fg = blackRGB
 			} else if fg == 0 {
-				fg = 1<<24 | 0xFFFFFF
+				fg = whiteRGB
 			}
 		}
 		if fg != 0 {
@@ -89,9 +104,9 @@ func (opts *Options) codes(fg, bg uint32) (string, string) {
 	if b != 0 {
 		f = ansi16(fg, inkOnFill)
 		if f == 0 && lightness(under) >= 0.5 {
-			f = 30
+			f = ansiBlack
 		} else if f == 0 {
-			f = 97
+			f = ansiBrWhite
 		}
 	}
 	code := func(n int, reset string) string {
@@ -101,7 +116,7 @@ func (opts *Options) codes(fg, bg uint32) (string, string) {
 		return strconv.Itoa(n)
 	}
 
-	return code(f, "39"), code(b, "49")
+	return code(f, resetFg), code(b, resetBg)
 }
 
 // role is what a color is used for when mapping it to the basic colors
@@ -140,9 +155,9 @@ func ansi16(color uint32, role role) int {
 		case role == ground:
 			return base + [4]int{0, 60, 7, 67}[min(int(light*4), 3)]
 		case role == inkOnFill && light < 0.3:
-			return 30
+			return ansiBlack
 		case role == inkOnFill && light >= 0.7:
-			return 97
+			return ansiBrWhite
 		case light < 0.3 || light >= 0.7:
 			return 0
 		}
@@ -179,7 +194,7 @@ func encode(g grid, palette []uint32, opts *Options) string {
 	codes := map[[2]uint32][2]string{}
 	code := func(x cell) (string, string) {
 		if opts == nil {
-			return "39", "49"
+			return resetFg, resetBg
 		}
 		k := [2]uint32{palette[x.fg], palette[x.bg]}
 		fb, ok := codes[k]
@@ -194,11 +209,11 @@ func encode(g grid, palette []uint32, opts *Options) string {
 	for _, line := range g {
 		end := 0
 		for i, x := range line {
-			if _, bg := code(x); x.r != ' ' || bg != "49" {
+			if _, bg := code(x); x.r != ' ' || bg != resetBg {
 				end = i + 1
 			}
 		}
-		f, b := "39", "49"
+		f, b := resetFg, resetBg
 		st := uint8(0)
 		for _, x := range line[:end] {
 			want, bg := code(x)
@@ -234,7 +249,7 @@ func encode(g grid, palette []uint32, opts *Options) string {
 			}
 		}
 
-		if f != "39" || b != "49" || st != 0 {
+		if f != resetFg || b != resetBg || st != 0 {
 			out.WriteString("\x1b[0m")
 		}
 		out.WriteByte('\n')
