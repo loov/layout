@@ -18,6 +18,8 @@ func layoutPinned(graph *lgraph) {
 	for _, edge := range graph.Edges {
 		if len(edge.Path) < 2 {
 			if edge.loop() {
+				// width and height are margins, how far the loop reaches
+				// out from the node: the same on every side, its half width
 				edge.Path = loopPath(edge, edge.From.Radius.X, edge.From.Radius.X, loops.next(edge), loops.count[edge.From])
 			} else {
 				// edges between the same nodes run side by side,
