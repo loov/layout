@@ -120,6 +120,7 @@ func (diag Diagnostics) Score() int {
 func Diagnose(l *Layout) Diagnostics {
 	d := newDiagnosis(l.work())
 	d.wires(l)
+	d.splitEnds()
 	d.nodeOverlaps()
 	d.throughNodes()
 	d.segmentPairs()
@@ -220,7 +221,6 @@ func (d *diagnosis) wires(l *Layout) {
 			seen[id] = true
 		}
 	}
-	d.splitEnds()
 	for _, w := range l.Wires {
 		ends := map[Vector][2]bool{} // runs ending there across, along
 		for _, s := range w.Segments {
@@ -407,7 +407,8 @@ func (d *diagnosis) segmentPairs() {
 			}
 			// merged edges run together on purpose, as one line
 			together := d.together(p.edge, q.edge)
-			if pair := (edgePair{p.edge, q.edge}); !together && !parallel[pair] && alongside(p, q, diagArrow+diagStroke, 4*diagArrow) {
+			pair := edgePair{p.edge, q.edge}
+			if !together && !parallel[pair] && alongside(p, q, diagArrow+diagStroke, 4*diagArrow) {
 				parallel[pair] = true
 				d.diag.ParallelEdges++
 				d.detail("edges %v and %v run alongside at %v-%v", p.edge, q.edge, p.a, p.b)
@@ -426,8 +427,8 @@ func (d *diagnosis) segmentPairs() {
 					d.detail("edges %v and %v cross at %.0f degrees", p.edge, q.edge, degrees(angle))
 				}
 			}
-			if collinear && !together && !overlaps[edgePair{p.edge, q.edge}] {
-				overlaps[edgePair{p.edge, q.edge}] = true
+			if collinear && !together && !overlaps[pair] {
+				overlaps[pair] = true
 				d.diag.EdgeOverlaps++
 				d.detail("edges %v and %v overlap at %v-%v", p.edge, q.edge, p.a, p.b)
 			}
@@ -641,8 +642,8 @@ func (d *diagnosis) unbalance() {
 	}
 }
 
-// farLabels counts the labels further from their own edge than twice
-// their height
+// farLabels counts the labels further from their own edge than their
+// height
 func (d *diagnosis) farLabels() {
 	for _, edge := range d.edges {
 		if edge.Label == "" || len(edge.Path) < 2 {
@@ -743,29 +744,6 @@ func segmentHitsNode(a, b Vector, node *lnode, pad Length) bool {
 	}
 	px, py := ax+t*dx, ay+t*dy
 	return px*px+py*py < 1
-}
-
-// distance returns the distance between r and segment ab, zero when they
-// touch.
-func (r rect) distance(a, b Vector) float64 {
-	if r.hitBy(a, b) {
-		return 0
-	}
-	pointSegment := func(p, a, b Vector) float64 {
-		t, dx, dy := projection(p, a, b)
-		return math.Hypot(float64(p.X-a.X)-t*dx, float64(p.Y-a.Y)-t*dy)
-	}
-
-	pointRect := func(p Vector) float64 {
-		dx := math.Max(0, math.Max(float64(r.Min.X-p.X), float64(p.X-r.Max.X)))
-		dy := math.Max(0, math.Max(float64(r.Min.Y-p.Y), float64(p.Y-r.Max.Y)))
-		return math.Hypot(dx, dy)
-	}
-	best := math.Min(pointRect(a), pointRect(b))
-	for _, c := range r.corners() {
-		best = math.Min(best, pointSegment(c, a, b))
-	}
-	return best
 }
 
 // degree is an angle of one degree in radians

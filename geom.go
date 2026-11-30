@@ -342,6 +342,29 @@ func (r rect) pathDistance(path Path) float64 {
 	return best
 }
 
+// distance returns the distance between r and segment ab, zero when they
+// touch.
+func (r rect) distance(a, b Vector) float64 {
+	if r.hitBy(a, b) {
+		return 0
+	}
+	pointSegment := func(p, a, b Vector) float64 {
+		t, dx, dy := projection(p, a, b)
+		return math.Hypot(float64(p.X-a.X)-t*dx, float64(p.Y-a.Y)-t*dy)
+	}
+
+	pointRect := func(p Vector) float64 {
+		dx := math.Max(0, math.Max(float64(r.Min.X-p.X), float64(p.X-r.Max.X)))
+		dy := math.Max(0, math.Max(float64(r.Min.Y-p.Y), float64(p.Y-r.Max.Y)))
+		return math.Hypot(dx, dy)
+	}
+	best := math.Min(pointRect(a), pointRect(b))
+	for _, c := range r.corners() {
+		best = math.Min(best, pointSegment(c, a, b))
+	}
+	return best
+}
+
 // overlaps reports whether r and o share more than their borders, by
 // more than eps
 func (r rect) overlaps(o rect, eps Length) bool {
