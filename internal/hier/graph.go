@@ -317,6 +317,26 @@ func (graph *Graph) forgetEdge(src, dst *Node) {
 	delete(graph.minlens, [2]ID{src.ID, dst.ID})
 }
 
+// reverseEdge turns every copy of src -> dst into dst -> src, with its
+// weight and minimum length, which add to those of an edge already the
+// other way
+func (graph *Graph) reverseEdge(src, dst *Node) {
+	weight, minlen := graph.Weight(src, dst), graph.MinLen(src, dst)
+	if dst.Out.Contains(src) {
+		weight += graph.Weight(dst, src)
+		minlen = max(minlen, graph.MinLen(dst, src))
+	}
+	before := len(src.Out)
+	src.Out.Remove(dst)
+	dst.In.Remove(src)
+	graph.forgetEdge(src, dst)
+	for range before - len(src.Out) {
+		graph.AddEdge(dst, src)
+	}
+	graph.SetWeight(dst, src, weight)
+	graph.SetMinLen(dst, src, minlen)
+}
+
 // InWeight returns the total weight of incoming edges
 func (graph *Graph) InWeight(node *Node) float32 {
 	total := float32(0)

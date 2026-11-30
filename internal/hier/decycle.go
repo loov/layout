@@ -200,25 +200,7 @@ func (graph *Graph) reverseBackward() {
 			if !graph.Backward[[2]ID{src.ID, dst.ID}] || !src.Out.Contains(dst) {
 				continue
 			}
-			copies := 0
-			for _, d := range src.Out {
-				if d == dst {
-					copies++
-				}
-			}
-			weight, minlen := graph.Weight(src, dst), graph.MinLen(src, dst)
-			if dst.Out.Contains(src) {
-				weight += graph.Weight(dst, src)
-				minlen = max(minlen, graph.MinLen(dst, src))
-			}
-			src.Out.Remove(dst)
-			dst.In.Remove(src)
-			graph.forgetEdge(src, dst)
-			for range copies {
-				graph.AddEdge(dst, src)
-			}
-			graph.SetWeight(dst, src, weight)
-			graph.SetMinLen(dst, src, minlen)
+			graph.reverseEdge(src, dst)
 		}
 	}
 }

@@ -43,14 +43,10 @@ func flipBackwardEdges(graph *Graph) {
 	}
 
 	for _, edge := range backward {
-		src, dst := edge[0], edge[1]
-		weight := graph.Weight(src, dst)
-		minlen := graph.MinLen(src, dst)
-		src.Out.Remove(dst)
-		dst.In.Remove(src)
-		graph.forgetEdge(src, dst)
-		graph.AddWeightedEdge(dst, src, weight)
-		graph.SetMinLen(dst, src, minlen)
+		// a duplicate edge is listed once per copy, the first reverses all
+		if edge[0].Out.Contains(edge[1]) {
+			graph.reverseEdge(edge[0], edge[1])
+		}
 	}
 }
 
