@@ -65,13 +65,43 @@ func force(graph *lgraph) {
 		pos[i] = [2]float64{rng.Float64() * side, rng.Float64() * side}
 	}
 
-	// edges between the same nodes pull as one, a labeled edge rests
-	// longer by its label so that the label has room
-	type link struct {
-		to             int
-		rest, strength float64
+	links := forceLinks(graph, index, k)
+	pairs, shortest, longest := stressPairs(links, k)
+	descendStress(pos, pairs, shortest, longest, rng)
+	pushApart(graph, pos)
+	squeezeOutliers(pos, k)
+
+	// shift so that the drawing starts at the padding
+	minX, minY := math.Inf(1), math.Inf(1)
+	for i, node := range graph.Nodes {
+		minX = math.Min(minX, pos[i][0]-float64(node.Radius.X))
+		minY = math.Min(minY, pos[i][1]-float64(node.Radius.Y))
 	}
-	links := make([][]link, n)
+	for i, node := range graph.Nodes {
+		node.Center = Vector{
+			X: Length(pos[i][0]-minX) + graph.NodePadding,
+			Y: Length(pos[i][1]-minY) + graph.RowPadding,
+		}
+	}
+
+	for _, edge := range graph.Edges {
+		edge.Path = nil
+		edge.LabelPos = Vector{}
+	}
+	layoutPinned(graph)
+}
+
+// forceLink is an edge that pulls a node toward node to, rest apart
+type forceLink struct {
+	to             int
+	rest, strength float64
+}
+
+// forceLinks returns the links of each node, by the node's index: edges
+// between the same nodes pull as one, a labeled edge rests longer by its
+// label so that the label has room
+func forceLinks(graph *lgraph, index map[*lnode]int, k float64) [][]forceLink {
+	links := make([][]forceLink, len(graph.Nodes))
 	join := func(i, j int, rest, weight float64) {
 		for l := range links[i] {
 			if links[i][l].to == j {
@@ -80,7 +110,7 @@ func force(graph *lgraph) {
 				return
 			}
 		}
-		links[i] = append(links[i], link{j, rest, weight})
+		links[i] = append(links[i], forceLink{j, rest, weight})
 	}
 	for _, edge := range graph.Edges {
 		i, j := index[edge.From], index[edge.To]
@@ -94,20 +124,26 @@ func force(graph *lgraph) {
 		join(i, j, rest, edge.Weight)
 		join(j, i, rest, edge.Weight)
 	}
+	return links
+}
 
-	// stress majorization by stochastic gradient descent (Zheng, Pawar and
-	// Goodman, "Graph drawing by stochastic gradient descent", 2018): every
-	// pair of nodes moves towards its distance along the graph, the nearer
-	// pairs more strongly
-	type pair struct {
-		i, j int32
-		d, w float64 // the distance to keep, how strongly
-	}
+// stressPair is two nodes, the distance to keep between them and how
+// strongly
+type stressPair struct {
+	i, j int32
+	d, w float64
+}
+
+// stressPairs returns every pair of nodes with its distance along the
+// links, the nearer pairs weighing more, and the shortest and the longest
+// of those distances. Nodes in separate components keep longest+k apart.
+func stressPairs(links [][]forceLink, k float64) (pairs []stressPair, shortest, longest float64) {
+	n := len(links)
 	// O(n²) pairs in memory; sparse stress with pivots past a few
 	// thousand nodes
-	pairs := make([]pair, 0, n*(n-1)/2)
+	pairs = make([]stressPair, 0, n*(n-1)/2)
 	dist := make([]float64, n)
-	longest, shortest := 0.0, math.Inf(1)
+	longest, shortest = 0.0, math.Inf(1)
 	for i := range n {
 		shortestPaths(i, dist, func(i int, visit func(j int, length float64)) {
 			for _, l := range links[i] {
@@ -119,7 +155,7 @@ func force(graph *lgraph) {
 				longest = math.Max(longest, dist[j])
 				shortest = math.Min(shortest, dist[j])
 			}
-			pairs = append(pairs, pair{i: int32(i), j: int32(j), d: dist[j]})
+			pairs = append(pairs, stressPair{i: int32(i), j: int32(j), d: dist[j]})
 		}
 	}
 	if math.IsInf(shortest, 1) {
@@ -140,7 +176,14 @@ func force(graph *lgraph) {
 		}
 		pr.w = strength(int(pr.i), int(pr.j)) / float64(pr.d*pr.d)
 	}
+	return pairs, shortest, longest
+}
 
+// descendStress is stress majorization by stochastic gradient descent
+// (Zheng, Pawar and Goodman, "Graph drawing by stochastic gradient
+// descent", 2018): every pair of nodes moves towards its distance along
+// the graph, the nearer pairs more strongly.
+func descendStress(pos [][2]float64, pairs []stressPair, shortest, longest float64, rng *rand.Rand) {
 	// the step size falls geometrically from 1/min w to 0.1/max w; over
 	// 2⁶ steps, so that six square roots give the rate, which unlike
 	// math.Pow rounds the same on every architecture
@@ -156,13 +199,10 @@ func force(graph *lgraph) {
 		for _, pr := range pairs {
 			i, j := pr.i, pr.j
 			dx, dy := pos[i][0]-pos[j][0], pos[i][1]-pos[j][1]
-			d := hypot(dx, dy)
-			if d < 1e-3 {
-				dx, dy = 1e-3*float64(i-j), 1e-3
-				d = hypot(dx, dy)
-			}
-			mu := math.Min(float64(pr.w*step), 1)
-			f := float64(float64(d-pr.d)/2*mu) / d
+			dx, dy, d := unstack(int(i), int(j), dx, dy)
+			mu := math.Min(pr.w*step, 1)
+			f := (d - pr.d) / 2 * mu / d
+			// the conversions round the products, see hypot
 			pos[i][0] -= float64(dx * f)
 			pos[i][1] -= float64(dy * f)
 			pos[j][0] += float64(dx * f)
@@ -170,10 +210,13 @@ func force(graph *lgraph) {
 		}
 		step *= rate
 	}
+}
 
-	// stress can't keep every neighbor of a hub an edge apart, so push
-	// apart the nodes that end up closer than their sizes allow; O(n²) a
-	// round, a sweep line past a few thousand nodes
+// pushApart pushes apart the nodes that end up closer than their sizes
+// allow: stress can't keep every neighbor of a hub an edge apart. O(n²) a
+// round, a sweep line past a few thousand nodes.
+func pushApart(graph *lgraph, pos [][2]float64) {
+	n := len(pos)
 	reach := make([]float64, n)
 	for i, node := range graph.Nodes {
 		reach[i] = float64(max(node.Radius.X, node.Radius.Y) + graph.NodePadding/2)
@@ -187,11 +230,9 @@ func force(graph *lgraph) {
 				if d >= apart-1e-3 {
 					continue
 				}
-				if d < 1e-3 {
-					dx, dy = 1e-3*float64(i-j), 1e-3
-					d = hypot(dx, dy)
-				}
-				f := float64(apart-d) / 2 / d
+				dx, dy, d = unstack(i, j, dx, dy)
+				f := (apart - d) / 2 / d
+				// the conversions round the products, see hypot
 				pos[i][0] += float64(dx * f)
 				pos[i][1] += float64(dy * f)
 				pos[j][0] -= float64(dx * f)
@@ -203,9 +244,25 @@ func force(graph *lgraph) {
 			break
 		}
 	}
+}
 
-	// an outlier stretches the whole picture: shrink every gap between
-	// neighbors along an axis to at most twice the median gap
+// unstack returns dx and dy, from node j to node i, and their length;
+// nodes that nearly coincide get a direction apart by their index
+// instead.
+func unstack(i, j int, dx, dy float64) (float64, float64, float64) {
+	d := hypot(dx, dy)
+	if d < 1e-3 {
+		dx, dy = 1e-3*float64(i-j), 1e-3
+		d = hypot(dx, dy)
+	}
+	return dx, dy, d
+}
+
+// squeezeOutliers shrinks every gap between neighbors along an axis to at
+// most twice the median gap, but no less than k: an outlier stretches the
+// whole picture.
+func squeezeOutliers(pos [][2]float64, k float64) {
+	n := len(pos)
 	for axis := range 2 {
 		order := make([]int, n)
 		for i := range order {
@@ -232,25 +289,6 @@ func force(graph *lgraph) {
 			pos[order[i]][axis] -= shift
 		}
 	}
-
-	// shift so that the drawing starts at the padding
-	minX, minY := math.Inf(1), math.Inf(1)
-	for i, node := range graph.Nodes {
-		minX = math.Min(minX, pos[i][0]-float64(node.Radius.X))
-		minY = math.Min(minY, pos[i][1]-float64(node.Radius.Y))
-	}
-	for i, node := range graph.Nodes {
-		node.Center = Vector{
-			X: Length(pos[i][0]-minX) + graph.NodePadding,
-			Y: Length(pos[i][1]-minY) + graph.RowPadding,
-		}
-	}
-
-	for _, edge := range graph.Edges {
-		edge.Path = nil
-		edge.LabelPos = Vector{}
-	}
-	layoutPinned(graph)
 }
 
 // shortestPaths sets dist to the length of the shortest path from source
