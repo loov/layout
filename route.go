@@ -27,14 +27,20 @@ func newObstacles(byRank [][]*lnode, pad Length) *obstacles {
 	return obs
 }
 
+// maxDetours caps the waypoints routeAround adds to one path, so a path
+// boxed in by nodes cannot keep growing.
+const maxDetours = 16
+
 // routeAround inserts waypoints so that no segment of path passes through a
-// node. Segment i connects rank firstRank+i to firstRank+i+1; only nodes on
-// those two ranks can be hit. Obstacles on the lower rank are passed above,
-// on the upper rank below.
+// node other than its own ends. Each segment is checked against every rank
+// whose row its y span touches, and the obstacle nearest its start along x
+// is detoured first: a node below the segment's middle is passed above it,
+// otherwise below. A segment that starts or ends beside the node goes
+// around the corner on that side instead.
 func routeAround(path Path, obs *obstacles, from, to *lnode, pad Length) Path {
 	var lastHit *lnode
 	inserted := 0
-	for i := 0; i+1 < len(path) && inserted < 16; i++ {
+	for i := 0; i+1 < len(path) && inserted < maxDetours; i++ {
 		a, b := path[i], path[i+1]
 		var hit *lnode
 		hitDist := Length(math.Inf(1))
