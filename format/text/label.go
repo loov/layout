@@ -76,11 +76,10 @@ func (c *canvas) endLabel(edge *layout.Edge, label string, center layout.Vector,
 	w, h := draw.TextColumns(label), len(lines)
 	want := point{c.col(center.X), c.row(center.Y)}
 
-	// blank cells for the text, and around them no box nor other line
-	// than its own edge's
+	// blank cells for the text, and with ring, around them no box nor
+	// other line than its own edge's
 	id := c.drawn[edge]
-	ring := true
-	blank := func(x, y int) bool {
+	blank := func(x, y int, ring bool) bool {
 		text := sizedBox(x, y, w, h)
 		for at := range text.grow(1).cells() {
 			p := c.at(at.X, at.Y)
@@ -109,8 +108,9 @@ func (c *canvas) endLabel(edge *layout.Edge, label string, center layout.Vector,
 
 	// past halfway it reads as the other end's
 	cells = cells[:(len(cells)+1)/2]
-	for _, ring = range []bool{true, false} {
-		if c.endText(edge, lines, w, h, want, cells, blank) {
+	for _, ring := range []bool{true, false} {
+		fits := func(x, y int) bool { return blank(x, y, ring) }
+		if c.endText(edge, lines, w, h, want, cells, fits) {
 			return
 		}
 	}
