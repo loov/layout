@@ -187,11 +187,7 @@ func spreadSides(graph *lgraph, minSep Length) {
 		start bool
 		want  Length // where the line toward the next point crosses the side
 	}
-	type side struct {
-		node   *lnode
-		bottom bool
-	}
-	sides := map[side][]end{}
+	sides := map[nodeSide][]end{}
 	add := func(node *lnode, edge *ledge, start bool, next Vector) {
 		bottom := next.Y > node.Center.Y
 		dy := (next.Y - node.Center.Y).Abs()
@@ -199,7 +195,7 @@ func spreadSides(graph *lgraph, minSep Length) {
 		if dy > 0 {
 			want += (next.X - node.Center.X) * node.Radius.Y / dy
 		}
-		k := side{node, bottom}
+		k := nodeSide{node, bottom}
 		sides[k] = append(sides[k], end{edge, start, want})
 	}
 
@@ -237,7 +233,6 @@ func spreadSides(graph *lgraph, minSep Length) {
 	}
 }
 
-// loopPath draws a self-loop on the right side of the node
 // pairs numbers the edges between each pair of nodes, which run side by
 // side in pinned and force layouts
 type pairs struct {
@@ -245,6 +240,8 @@ type pairs struct {
 	count, index map[[2]*lnode]int
 }
 
+// newPairs counts the edges between each pair of nodes of graph, self-loops
+// left out.
 func newPairs(graph *lgraph) *pairs {
 	p := &pairs{order: map[*lnode]int{}, count: map[[2]*lnode]int{}, index: map[[2]*lnode]int{}}
 	for i, node := range graph.Nodes {
@@ -258,6 +255,8 @@ func newPairs(graph *lgraph) *pairs {
 	return p
 }
 
+// key returns the nodes of edge ordered by their place in the graph, so
+// that edges both ways between two nodes share a key.
 func (p *pairs) key(edge *ledge) [2]*lnode {
 	if p.order[edge.From] > p.order[edge.To] {
 		return [2]*lnode{edge.To, edge.From}
