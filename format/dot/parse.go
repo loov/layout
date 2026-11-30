@@ -304,12 +304,12 @@ func (context *parserContext) pin() {
 	if len(graph.Nodes) == 0 {
 		return
 	}
-	top := layout.Length(math.Inf(-1))
+	mirror := layout.Length(math.Inf(-1))
 	for _, node := range graph.Nodes {
 		if !context.positioned[node] {
 			return
 		}
-		top = max(top, node.Pos.Y+node.MinSize.Y/2)
+		mirror = max(mirror, node.Pos.Y+node.MinSize.Y/2)
 	}
 
 	// the bounding box, when present, gives the exact extent; mirroring
@@ -317,16 +317,16 @@ func (context *parserContext) pin() {
 	for _, attr := range context.allAttrs {
 		if attr.Key == "bb" {
 			if corners := strings.Split(attr.Val, ","); len(corners) == 4 {
-				bottom, okb := parseFloat(corners[1], layout.Point)
-				h, okh := parseFloat(corners[3], layout.Point)
-				if okb && okh {
-					top = layout.Length(bottom + h)
+				lly, okl := parseFloat(corners[1], layout.Point)
+				ury, oku := parseFloat(corners[3], layout.Point)
+				if okl && oku {
+					mirror = layout.Length(lly + ury)
 				}
 			}
 		}
 	}
 
-	flip := func(v *layout.Vector) { v.Y = top - v.Y }
+	flip := func(v *layout.Vector) { v.Y = mirror - v.Y }
 	for _, node := range graph.Nodes {
 		flip(node.Pos)
 	}
