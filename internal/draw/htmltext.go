@@ -121,7 +121,7 @@ func tableFields(table *html.Node) string {
 // side reports whether a cell has a border on the side, given as l, t, r
 // or b, as its sides attribute says, all of them when it doesn't
 func side(td *html.Node, side byte) bool {
-	sides := attr(td, "sides")
+	sides := strings.ToLower(attr(td, "sides"))
 	return sides == "" || strings.IndexByte(sides, side) >= 0
 }
 
@@ -227,7 +227,7 @@ func plainText(out *strings.Builder, n *html.Node, cell string, style Style) {
 			inner.Strike = true
 		case "font":
 			if color := attr(n, "color"); color != "" {
-				inner.Color = color
+				inner.Color = strings.ToLower(color)
 			}
 		}
 
@@ -247,7 +247,7 @@ func plainText(out *strings.Builder, n *html.Node, cell string, style Style) {
 // alignMark returns the mark of where the align attribute of n puts its
 // lines, or else def
 func alignMark(n *html.Node, def string) string {
-	switch attr(n, "align") {
+	switch strings.ToLower(attr(n, "align")) {
 	case "left":
 		return LeftMark
 	case "right":
@@ -281,11 +281,12 @@ func escapeRecord(text string) string {
 	return strings.NewReplacer(`\`, `\\`, `{`, `\{`, `}`, `\}`, `|`, `\|`, `<`, `\<`, `>`, `\>`).Replace(text)
 }
 
-// attr returns the value of the attribute key of n, in lower case
+// attr returns the value of the attribute key of n as written, as port
+// names are case-sensitive; callers lower the keywords they compare
 func attr(n *html.Node, key string) string {
 	for _, a := range n.Attr {
 		if strings.EqualFold(a.Key, key) {
-			return strings.ToLower(a.Val)
+			return a.Val
 		}
 	}
 	return ""

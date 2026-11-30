@@ -85,3 +85,13 @@ func TestTableRecordPorts(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestTableRecordPortCase checks that port names keep their case, as
+// Graphviz compares them case-sensitively.
+func TestTableRecordPortCase(t *testing.T) {
+	label := `<<table cellborder="1"><tr><td port="InPort">one</td><td port="OUT">two</td></tr></table>>`
+	got, ok := TableRecord(label, true)
+	if want := "{<InPort>one|<OUT>two}"; !ok || got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
