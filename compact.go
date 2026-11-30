@@ -207,6 +207,50 @@ func restoreLayout(l, saved *Layout) {
 	copy(l.Clusters, saved.Clusters)
 }
 
+// transposeLayout swaps x and y of everything in l
+func transposeLayout(l *Layout) {
+	swap := func(v *Vector) { v.X, v.Y = v.Y, v.X }
+	for i := range l.Nodes {
+		swap(&l.Nodes[i].Center)
+		swap(&l.Nodes[i].Size)
+	}
+	for i := range l.Edges {
+		e := &l.Edges[i]
+		for j := range e.Path {
+			swap(&e.Path[j])
+		}
+		for _, v := range []*Vector{&e.LabelCenter, &e.LabelSize, &e.HeadLabelCenter, &e.HeadLabelSize, &e.TailLabelCenter, &e.TailLabelSize} {
+			swap(v)
+		}
+	}
+
+	for i := range l.Clusters {
+		swap(&l.Clusters[i].TopLeft)
+		swap(&l.Clusters[i].BottomRight)
+	}
+}
+
+// translateLayout moves everything in l by d
+func translateLayout(l *Layout, d Vector) {
+	for i := range l.Nodes {
+		l.Nodes[i].Center = l.Nodes[i].Center.Add(d)
+	}
+	for i := range l.Edges {
+		e := &l.Edges[i]
+		for j := range e.Path {
+			e.Path[j] = e.Path[j].Add(d)
+		}
+		for _, v := range []*Vector{&e.LabelCenter, &e.HeadLabelCenter, &e.TailLabelCenter} {
+			*v = v.Add(d)
+		}
+	}
+
+	for i := range l.Clusters {
+		l.Clusters[i].TopLeft = l.Clusters[i].TopLeft.Add(d)
+		l.Clusters[i].BottomRight = l.Clusters[i].BottomRight.Add(d)
+	}
+}
+
 // onOutlines puts the ends of edges back on the outlines of ellipses
 // and polygons: an end moves with the run it is on, which can slide it
 // along such an outline, and into the node

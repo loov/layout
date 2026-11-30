@@ -263,6 +263,27 @@ func diagonal(a, b Vector) bool { return !vertical(a, b) && !horizontal(a, b) }
 // midpoint returns the point halfway between a and b
 func midpoint(a, b Vector) Vector { return Vector{X: (a.X + b.X) / 2, Y: (a.Y + b.Y) / 2} }
 
+// simplifyPath drops repeated points of a path, and points in the middle
+// of a straight run, which compaction leaves where it lined runs up
+func simplifyPath(path Path) Path {
+	out := path[:0]
+	for i, p := range path {
+		if i > 0 && p == out[len(out)-1] && i < len(path)-1 {
+			continue
+		}
+		if n := len(out); n >= 2 && i < len(path) {
+			a, b := out[n-2], out[n-1]
+			if vertical(a, b) && vertical(b, p) || horizontal(a, b) && horizontal(b, p) {
+				out[n-1] = p
+				continue
+			}
+		}
+		out = append(out, p)
+	}
+
+	return out
+}
+
 // Length is a distance in points.
 type Length float64
 
