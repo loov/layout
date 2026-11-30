@@ -56,16 +56,17 @@ func infof(format string, args ...any) {
 	}
 }
 
-func errorf(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, format, args...)
-	if !strings.HasSuffix(format, "\n") {
-		fmt.Fprint(os.Stderr, "\n")
+func main() {
+	flag.Parse()
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 
-func main() {
-	flag.Parse()
-
+// run does the work of main, returning instead of exiting so that the
+// profiles are written and the files closed
+func run() (err error) {
 	input := flag.Arg(0)
 	output := *outfile
 	if output == "" {
@@ -78,69 +79,20 @@ func main() {
 		}
 	}
 
-	if *informat == "" {
-		// try to detect input format
-		switch strings.ToLower(filepath.Ext(input)) {
-		case ".dot":
-			*informat = "dot"
-		case ".gv":
-			*informat = "dot"
-		case ".graphml":
-			*informat = "graphml"
-		}
-	}
-
-	if *outformat == "" {
-		// try to detect output format
-		switch strings.ToLower(filepath.Ext(output)) {
-		case ".svg":
-			*outformat = "svg"
-		case ".dot", ".gv":
-			*outformat = "dot"
-		case ".json":
-			*outformat = "json"
-		case ".txt":
-			*outformat = "txt"
-		case ".ans":
-			*outformat = "ans"
-		case ".graphml":
-			*outformat = "graphml"
-		case "":
-			if output == "" {
-				*outformat = "svg"
-			}
-		}
-	}
-
-	if *informat == "" || *outformat == "" {
-		errorf("unable to detect input or output format")
+	inFormat, outFormat := detectFormats(input, output)
+	if inFormat == "" || outFormat == "" {
 		flag.Usage()
-		os.Exit(1)
-		return
+		return errors.New("unable to detect input or output format")
 	}
 
 	// ans options are checked for every format, so that typos show
-	textOpts := text.Options{NoLegacyGlyphs: *safe}
-	switch *colors {
-	case "16":
-	case "truecolor", "24bit":
-		textOpts.Palette = text.TrueColor
-	default:
-		errorf("unknown colors %q", *colors)
-		os.Exit(1)
-	}
-
-	if *bg != "" {
-		var ok bool
-		textOpts.Background, ok = layout.ParseColor(*bg)
-		if !ok {
-			errorf("unknown background color %q", *bg)
-			os.Exit(1)
-		}
+	textOpts, err := textOptions()
+	if err != nil {
+		return err
 	}
 
 	var write func(io.Writer, *layout.Layout) error
-	switch *outformat {
+	switch outFormat {
 	case "svg":
 		write = svg.Write
 	case "dot":
@@ -154,44 +106,28 @@ func main() {
 	case "ans", "ansi":
 		write = func(w io.Writer, l *layout.Layout) error { return text.WriteColor(w, l, textOpts) }
 	default:
-		errorf("unknown output format %q", *outformat)
-		os.Exit(1)
-		return
+		return fmt.Errorf("unknown output format %q", outFormat)
 	}
 
 	if *cpuprofile != "" {
 		f, err := os.Create(*cpuprofile)
 		if err != nil {
-			errorf("unable to create cpu-profile %q: %v", *cpuprofile, err)
-			os.Exit(1)
+			return fmt.Errorf("unable to create cpu-profile %q: %w", *cpuprofile, err)
 		}
 		defer f.Close()
 		if err := pprof.StartCPUProfile(f); err != nil {
-			errorf("unable to start cpu-profile: %v", err)
-			os.Exit(1)
+			return fmt.Errorf("unable to start cpu-profile: %w", err)
 		}
 		defer pprof.StopCPUProfile()
 	}
 
 	if *memprofile != "" {
 		defer func() {
-			f, err := os.Create(*memprofile)
-			if err != nil {
-				errorf("unable to create mem-profile %q: %v", *memprofile, err)
-				os.Exit(1)
-			}
-			defer f.Close()
-
-			runtime.GC()
-			if err := pprof.WriteHeapProfile(f); err != nil {
-				errorf("unable to start mem-profile: %v", err)
-				os.Exit(1)
+			if merr := writeMemProfile(*memprofile); err == nil {
+				err = merr
 			}
 		}()
 	}
-
-	var graphs []*layout.Graph
-	var err error
 
 	infof("parsing %q", input)
 
@@ -199,31 +135,27 @@ func main() {
 	if input != "-" {
 		file, err := os.Open(input)
 		if err != nil {
-			errorf("unable to open %q: %v", input, err)
-			os.Exit(1)
+			return fmt.Errorf("unable to open %q: %w", input, err)
 		}
 		defer file.Close()
 		in = file
 	}
-	switch *informat {
+	var graphs []*layout.Graph
+	switch inFormat {
 	case "dot":
 		graphs, err = dot.Parse(in)
 	case "graphml":
 		graphs, err = graphml.Parse(in)
 	default:
-		errorf("unknown input format %q", *informat)
 		flag.Usage()
-		os.Exit(1)
-		return
+		return fmt.Errorf("unknown input format %q", inFormat)
 	}
 
 	if err != nil || len(graphs) == 0 {
 		if len(graphs) == 0 && err == nil {
 			err = errors.New("file doesn't contain graphs")
 		}
-		errorf("failed to parse %q: %v", input, err)
-		os.Exit(1)
-		return
+		return fmt.Errorf("failed to parse %q: %w", input, err)
 	}
 
 	if len(graphs) != 1 {
@@ -241,51 +173,15 @@ func main() {
 			}
 		}
 		if graph == nil {
-			errorf("no graph %q in %q", *pick, input)
-			os.Exit(1)
+			return fmt.Errorf("no graph %q in %q", *pick, input)
 		}
 	} else if len(graphs) > 1 {
-		errorf("%q contains %v graphs, pick one with -g", input, len(graphs))
-		os.Exit(1)
+		return fmt.Errorf("%q contains %v graphs, pick one with -g", input, len(graphs))
 	}
 
-	// layout
-	var opts layout.Options
-	switch *quality {
-	case "":
-	case "fast":
-		opts = layout.Fast
-	case "quality":
-		opts = layout.Quality
-	default:
-		errorf("unknown preset %q", *quality)
-		os.Exit(1)
-	}
-
-	switch *ranks {
-	case "auto":
-	case "tied":
-		opts.Ranks = layout.RanksTied
-	case "free":
-		opts.Ranks = layout.RanksFree
-	default:
-		errorf("unknown ranks %q", *ranks)
-		os.Exit(1)
-	}
-	switch *align {
-	case "balanced":
-	case "left", "top":
-		opts.Align = layout.AlignLeft
-	case "right", "bottom":
-		opts.Align = layout.AlignRight
-	default:
-		errorf("unknown alignment %q", *align)
-		os.Exit(1)
-	}
-
-	switch *outformat {
-	case "txt", "text", "ans", "ansi":
-		opts.ForText = true
+	opts, err := layoutOptions(outFormat)
+	if err != nil {
+		return err
 	}
 	var result *layout.Layout
 	switch *algorithm {
@@ -296,32 +192,134 @@ func main() {
 	default:
 		err = fmt.Errorf("unknown algorithm %q", *algorithm)
 	}
-
 	if err != nil {
-		errorf("layout failed: %v", err)
-		os.Exit(1)
-		return
+		return fmt.Errorf("layout failed: %w", err)
 	}
 
-	// output
-	var out io.Writer
-	if output == "" {
-		out = os.Stdout
-	} else {
+	out := io.Writer(os.Stdout)
+	if output != "" {
 		file, err := os.Create(output)
 		if err != nil {
-			errorf("unable to create file %q: %v", output, err)
-			os.Exit(1)
-			return
+			return fmt.Errorf("unable to create file %q: %w", output, err)
 		}
 		defer file.Close()
 		out = file
 	}
 
-	err = write(out, result)
-	if err != nil {
-		errorf("writing %q failed: %v", output, err)
-		os.Exit(1)
-		return
+	if err := write(out, result); err != nil {
+		return fmt.Errorf("writing %q failed: %w", output, err)
 	}
+	return nil
+}
+
+// detectFormats returns the input and output formats, from the flags or
+// else the file extensions, empty when unknown
+func detectFormats(input, output string) (in, out string) {
+	in, out = *informat, *outformat
+	if in == "" {
+		switch strings.ToLower(filepath.Ext(input)) {
+		case ".dot", ".gv":
+			in = "dot"
+		case ".graphml":
+			in = "graphml"
+		}
+	}
+
+	if out == "" {
+		switch strings.ToLower(filepath.Ext(output)) {
+		case ".svg":
+			out = "svg"
+		case ".dot", ".gv":
+			out = "dot"
+		case ".json":
+			out = "json"
+		case ".txt":
+			out = "txt"
+		case ".ans":
+			out = "ans"
+		case ".graphml":
+			out = "graphml"
+		case "":
+			if output == "" {
+				out = "svg"
+			}
+		}
+	}
+	return in, out
+}
+
+// textOptions returns the txt and ans options the flags ask for
+func textOptions() (text.Options, error) {
+	opts := text.Options{NoLegacyGlyphs: *safe}
+	switch *colors {
+	case "16":
+	case "truecolor", "24bit":
+		opts.Palette = text.TrueColor
+	default:
+		return opts, fmt.Errorf("unknown colors %q", *colors)
+	}
+
+	if *bg != "" {
+		var ok bool
+		opts.Background, ok = layout.ParseColor(*bg)
+		if !ok {
+			return opts, fmt.Errorf("unknown background color %q", *bg)
+		}
+	}
+	return opts, nil
+}
+
+// layoutOptions returns the layout options the flags ask for, for a
+// drawing in outFormat
+func layoutOptions(outFormat string) (layout.Options, error) {
+	var opts layout.Options
+	switch *quality {
+	case "":
+	case "fast":
+		opts = layout.Fast
+	case "quality":
+		opts = layout.Quality
+	default:
+		return opts, fmt.Errorf("unknown preset %q", *quality)
+	}
+
+	switch *ranks {
+	case "auto":
+	case "tied":
+		opts.Ranks = layout.RanksTied
+	case "free":
+		opts.Ranks = layout.RanksFree
+	default:
+		return opts, fmt.Errorf("unknown ranks %q", *ranks)
+	}
+	switch *align {
+	case "balanced":
+	case "left", "top":
+		opts.Align = layout.AlignLeft
+	case "right", "bottom":
+		opts.Align = layout.AlignRight
+	default:
+		return opts, fmt.Errorf("unknown alignment %q", *align)
+	}
+
+	switch outFormat {
+	case "txt", "text", "ans", "ansi":
+		opts.ForText = true
+	}
+	return opts, nil
+}
+
+// writeMemProfile writes the heap profile to path
+func writeMemProfile(path string) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return fmt.Errorf("unable to create mem-profile %q: %w", path, err)
+	}
+	defer f.Close()
+
+	runtime.GC()
+	if err := pprof.WriteHeapProfile(f); err != nil {
+		return fmt.Errorf("unable to write mem-profile: %w", err)
+	}
+	return nil
 }
