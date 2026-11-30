@@ -226,10 +226,6 @@ func resolvePort(node *layout.Node, field string, compass layout.Compass) (strin
 	return "", compass
 }
 
-// recordText returns the fields of an HTML-like record label, such as
-// <{<b>name</b>|a<br/>b}>, as a plain record label, see draw.PlainLabel
-func recordText(label string) string { return draw.PlainLabel(label) }
-
 // literalMark is a zero width space that keeps quoted text in angle
 // brackets from being drawn as an HTML label. It is not visible and
 // takes no room.
@@ -287,7 +283,7 @@ func (context *parserContext) parse(src *ast.Graph) {
 		// HTML-like one has HTML text in its fields
 		if node.Shape == layout.Record {
 			if draw.IsHTMLLabel(node.Label) {
-				node.Label = recordText(node.Label)
+				node.Label = draw.PlainLabel(node.Label)
 			}
 			node.Label = strings.TrimPrefix(node.Label, literalMark)
 		}
@@ -500,7 +496,7 @@ func (context *parserContext) parseSubgraph(src *ast.Subgraph) *parserContext {
 		for _, attr := range subgraphAttrs(src.Stmts) {
 			switch attr.Key {
 			case "label":
-				setString(&cluster.Label, expandLabel(attr.Val, `\G`, src.ID))
+				cluster.Label = expandLabel(attr.Val, `\G`, src.ID)
 			case "color":
 				setColor(&color, attr.Val)
 				setColor(&cluster.LineColor, attr.Val)
@@ -595,11 +591,10 @@ func lastAttr(attrs []*ast.Attr, key string) string {
 	return val
 }
 
-func (context *parserContext) parseNode(src *ast.NodeStmt) *layout.Node {
+func (context *parserContext) parseNode(src *ast.NodeStmt) {
 	node := context.ensureNode(src.Node.ID)
 	applyNodeAttrs(context.Graph.ID, node, src.Attrs, context.outlines[node])
 	context.notePos(node, src.Attrs)
-	return node
 }
 
 func (context *parserContext) parseEdge(edgeStmt *ast.EdgeStmt) {
@@ -617,8 +612,6 @@ func (context *parserContext) parseEdge(edgeStmt *ast.EdgeStmt) {
 				edge := layout.NewEdge(source, target)
 
 				edge.Directed = to.Directed
-				edge.From = source
-				edge.To = target
 				edge.FromPort, edge.FromField = sourcePort, sourceField
 				edge.ToPort, edge.ToField = targetPort, targetField
 
@@ -736,7 +729,7 @@ func parsePorts(s string) []layout.Port {
 
 // parsePort reads a port such as "f1", "f1:s" or "n" as the field of a
 // record and the compass point it names. A name alone that is a compass
-// point is both, until the node shows which, see resolvePorts.
+// point is both, until the node shows which, see resolvePort.
 func parsePort(port string) (field string, compass layout.Compass) {
 	name, side, both := strings.Cut(port, ":")
 	if both {
@@ -796,14 +789,14 @@ func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlin
 				outlines.set = true
 			}
 		case "image":
-			setString(&node.Image, attr.Val)
+			node.Image = attr.Val
 		case "shape":
 			setShape(&node.Shape, attr.Val)
 			outlines.shape = map[string]int{"doublecircle": 2, "doubleoctagon": 2, "tripleoctagon": 3}[attr.Val]
 			outlines.plain = attr.Val == "plain"
 			outlines.point = attr.Val == "point"
 		case "label":
-			setString(&node.Label, expandLabel(attr.Val, `\N`, node.ID, `\G`, graphID))
+			node.Label = expandLabel(attr.Val, `\N`, node.ID, `\G`, graphID)
 			node.NoLabel = node.Label == ""
 		case "color":
 			setColor(&color, attr.Val)
@@ -811,7 +804,7 @@ func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlin
 		case "fontcolor":
 			setColor(&node.FontColor, attr.Val)
 		case "fontname":
-			setString(&node.FontName, attr.Val)
+			node.FontName = attr.Val
 		case "fontsize":
 			setLength(&node.FontSize, attr.Val, layout.Point)
 		case "pencolor":
@@ -827,7 +820,7 @@ func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlin
 			setLength(&node.MinSize.Y, attr.Val, layout.Inch)
 			outlines.height = true
 		case "tooltip":
-			setString(&node.Tooltip, attr.Val)
+			node.Tooltip = attr.Val
 		case "pos":
 			if p, ok := parsePoint(attr.Val); ok {
 				node.Pos = &p
@@ -867,7 +860,7 @@ func applyEdgeAttrs(graphID string, edge *layout.Edge, attrs []*ast.Attr) {
 		case "weight":
 			setFloat(&edge.Weight, attr.Val)
 		case "net":
-			setString(&edge.Net, attr.Val)
+			edge.Net = attr.Val
 		case "minlen":
 			// minlen=0, meaning "same rank", is not supported; use rank=same
 			if n, err := strconv.Atoi(attr.Val); err == nil && n > 0 {
@@ -888,7 +881,7 @@ func applyEdgeAttrs(graphID string, edge *layout.Edge, attrs []*ast.Attr) {
 				name = edge.From.ID + "->" + edge.To.ID
 			}
 			label := map[string]*string{"label": &edge.Label, "headlabel": &edge.HeadLabel, "taillabel": &edge.TailLabel}[attr.Key]
-			setString(label, expandLabel(attr.Val, `\E`, name, `\T`, edge.From.ID, `\H`, edge.To.ID, `\G`, graphID))
+			*label = expandLabel(attr.Val, `\E`, name, `\T`, edge.From.ID, `\H`, edge.To.ID, `\G`, graphID)
 		case "color":
 			setColor(&edge.LineColor, attr.Val)
 		case "fontcolor":
@@ -902,7 +895,7 @@ func applyEdgeAttrs(graphID string, edge *layout.Edge, attrs []*ast.Attr) {
 		case "tailport":
 			edge.FromField, edge.FromPort = parsePort(attr.Val)
 		case "fontname":
-			setString(&edge.FontName, attr.Val)
+			edge.FontName = attr.Val
 		case "fontsize":
 			setLength(&edge.FontSize, attr.Val, layout.Point)
 		case "pencolor":
@@ -910,7 +903,7 @@ func applyEdgeAttrs(graphID string, edge *layout.Edge, attrs []*ast.Attr) {
 		case "penwidth":
 			setLength(&edge.LineWidth, attr.Val, layout.Point)
 		case "tooltip":
-			setString(&edge.Tooltip, attr.Val)
+			edge.Tooltip = attr.Val
 		}
 	}
 
@@ -1010,8 +1003,4 @@ func setShape(t *layout.Shape, value string) {
 		// that have no drawing of their own yet
 		*t = layout.Box
 	}
-}
-
-func setString(t *string, value string) {
-	*t = value
 }
