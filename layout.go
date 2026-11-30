@@ -1681,6 +1681,24 @@ func (c *hierComponent) flatPaths(edgePaths map[*hier.Edge]Path, byRank [][]*lno
 	}
 }
 
+// placeLoop routes the self-loop edge and places its label
+func (c *hierComponent) placeLoop(edge *ledge, loops *loopCount) {
+	edge.Path = loopPath(edge, c.loopWidth, c.loopHeight, loops.next(edge), loops.count[edge.From])
+	// beside the far side of the loop
+	loopMid := midpoint(edge.Path[0], edge.Path[len(edge.Path)-1]).Y
+	edge.LabelPos = Vector{X: edge.From.Right() + c.loopWidth + c.graphdef.EdgePadding + edge.LabelRadius.X, Y: loopMid}
+	if edge.ported() {
+		// ported loops can sit on any side; label the middle of the loop
+		mid := edge.Path.middle()
+		d := mid.Sub(edge.From.Center)
+		if !d.IsZero() {
+			d = d.Unit()
+			gap := c.graphdef.EdgePadding + reach(d, edge.LabelRadius)
+			edge.LabelPos = mid.Add(d.Scale(gap))
+		}
+	}
+}
+
 // assignPaths gives every edge its path, self-loops their own; edges
 // that run as one hierarchical edge share one route, so they are spread out
 func (c *hierComponent) assignPaths(edgePaths map[*hier.Edge]Path, byRank [][]*lnode) {
@@ -1713,20 +1731,7 @@ func (c *hierComponent) assignPaths(edgePaths map[*hier.Edge]Path, byRank [][]*l
 
 	for _, edge := range c.graphdef.Edges {
 		if edge.loop() {
-			edge.Path = loopPath(edge, c.loopWidth, c.loopHeight, loops.next(edge), loops.count[edge.From])
-			// beside the far side of the loop
-			loopMid := midpoint(edge.Path[0], edge.Path[len(edge.Path)-1]).Y
-			edge.LabelPos = Vector{X: edge.From.Right() + c.loopWidth + c.graphdef.EdgePadding + edge.LabelRadius.X, Y: loopMid}
-			if edge.ported() {
-				// ported loops can sit on any side; label the middle of the loop
-				mid := edge.Path.middle()
-				d := mid.Sub(edge.From.Center)
-				if !d.IsZero() {
-					d = d.Unit()
-					gap := c.graphdef.EdgePadding + reach(d, edge.LabelRadius)
-					edge.LabelPos = mid.Add(d.Scale(gap))
-				}
-			}
+			c.placeLoop(edge, loops)
 			continue
 		}
 
@@ -1739,7 +1744,8 @@ func (c *hierComponent) assignPaths(edgePaths map[*hier.Edge]Path, byRank [][]*l
 			path = path.reversed() // the edge was reversed to break a cycle
 		}
 
-		// pinned ports override the automatic attachment points
+		// pinned ports override the automatic attachment points here
+		// already, as offsetPath offsets the lanes from the ends
 		if edge.FromPort != CompassAuto {
 			path = append([]Vector{edge.From.CompassPoint(edge.FromPort)}, path[1:]...)
 		}
@@ -1760,9 +1766,9 @@ func (c *hierComponent) assignPaths(edgePaths map[*hier.Edge]Path, byRank [][]*l
 			path = offsetPath(path, offset, edge.From, edge.To, along)
 		}
 
-		// pinned ports override the automatic attachment points; into the
-		// edge's own path, which straightening's trials route again and
-		// the jogs grew last time
+		// offsetPath moved the ends onto the node boundaries, so put the
+		// pinned ones back; into the edge's own path, which straightening's
+		// trials route again and the jogs grew last time
 		path = append(edge.Path[:0], path...)
 		if edge.FromPort != CompassAuto {
 			path[0] = edge.From.CompassPoint(edge.FromPort)
