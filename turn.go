@@ -16,6 +16,16 @@ const turnRounds = 4
 // orientation of every node
 const turnSweeps = 3
 
+// pickTurns costs the port a node hangs from by its side, on top of how
+// far it faces from its other ends, which costs from 0 to 2
+const (
+	// hangAcross is for facing across the way the part hangs, which
+	// costs as much as facing away
+	hangAcross = 2
+	// hangBelow is for hanging from the bottom rather than the top
+	hangBelow = 0.5
+)
+
 // turnNodes lays out a graph with nodes that may turn, see Node.Turns, in
 // the orientations that lead the ports to the other ends with the fewest
 // crossings and bends: from a layout with their ports free, it turns
@@ -197,33 +207,7 @@ func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hangi
 		pins[sets.root(p)]++
 	}
 
-	// the parts that hang from each wire
-	parts := map[port][]*Node{}
-	for _, node := range turnable {
-		hangs := hangingPort(l.Graph, node, fields[node])
-		if r := sets.root(port{node, hangs}); hangs != "" && pins[r] >= 3 {
-			parts[r] = append(parts[r], node)
-		}
-	}
-	// the parts of a wire that stack in a column, one above the other,
-	// rather than stand in a row, hang to its side, as rungs off a wire
-	// that runs down past them
-	side := map[port]bool{}
-	for r, nodes := range parts {
-		col, row := 0, 0
-		for i, a := range nodes {
-			for _, b := range nodes[i+1:] {
-				p, q := l.Node(a), l.Node(b)
-				if p.Left() < q.Right() && q.Left() < p.Right() {
-					col++
-				}
-				if p.Top() < q.Bottom() && q.Top() < p.Bottom() {
-					row++
-				}
-			}
-		}
-		side[r] = col > row
-	}
+	side := hangSideways(l, turnable, fields, sets, pins)
 
 	orient, hanging = map[*Node]Orientation{}, map[*Node]bool{}
 	for _, node := range turnable {
@@ -253,12 +237,12 @@ func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hangi
 				case hangs == "" || e.field != hangs:
 				case sideways:
 					if d[0] == 0 {
-						cost += 2
+						cost += hangAcross
 					}
 				case d[1] == 0:
-					cost += 2
+					cost += hangAcross
 				case d[1] > 0:
-					cost += 0.5
+					cost += hangBelow
 				}
 			}
 			if cost < bestCost-1e-9 {
@@ -268,6 +252,37 @@ func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hangi
 		orient[node] = best
 	}
 	return orient, hanging
+}
+
+// hangSideways returns for each wire, by the root of its pins, whether
+// the parts that hang from it hang to its side: those that stack in a
+// column, one above the other, rather than stand in a row, as rungs off a
+// wire that runs down past them. Wires of fewer than three pins have none.
+func hangSideways(l *Layout, turnable []*Node, fields map[*Node][]string, sets portSets, pins map[port]int) map[port]bool {
+	parts := map[port][]*Node{}
+	for _, node := range turnable {
+		hangs := hangingPort(l.Graph, node, fields[node])
+		if r := sets.root(port{node, hangs}); hangs != "" && pins[r] >= 3 {
+			parts[r] = append(parts[r], node)
+		}
+	}
+	side := map[port]bool{}
+	for r, nodes := range parts {
+		col, row := 0, 0
+		for i, a := range nodes {
+			for _, b := range nodes[i+1:] {
+				p, q := l.Node(a), l.Node(b)
+				if p.Left() < q.Right() && q.Left() < p.Right() {
+					col++
+				}
+				if p.Top() < q.Bottom() && q.Top() < p.Bottom() {
+					row++
+				}
+			}
+		}
+		side[r] = col > row
+	}
+	return side
 }
 
 // turnEnd is an end of an edge at a node that may turn, see pickTurns
