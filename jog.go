@@ -287,11 +287,11 @@ func moveRun(l *Layout, ids []int, wire int, a, b Vector, m Vector) bool {
 	on := func(p Vector) bool { return line(p) == at && lo <= pos(p) && pos(p) <= hi }
 
 	// the parts that hang off the run, by their ends on it
-	ends := map[*Node][]turnEnd{}
+	fields := map[*Node][]string{} // see hangingPort
 	for _, edge := range l.Graph.Edges {
 		if edge.From != edge.To {
-			ends[edge.From] = append(ends[edge.From], turnEnd{field: edge.FromField})
-			ends[edge.To] = append(ends[edge.To], turnEnd{field: edge.ToField})
+			fields[edge.From] = append(fields[edge.From], edge.FromField)
+			fields[edge.To] = append(fields[edge.To], edge.ToField)
 		}
 	}
 	var parts []int
@@ -306,7 +306,7 @@ func moveRun(l *Layout, ids []int, wire int, a, b Vector, m Vector) bool {
 			start bool
 		}{{edge.From, p[1], true}, {edge.To, p[len(p)-2], false}} {
 			k := l.nodeIndex[end.node]
-			if !on(end.stub) || slices.Contains(parts, k) || hangingPort(l.Graph, end.node, ends[end.node]) == "" {
+			if !on(end.stub) || slices.Contains(parts, k) || hangingPort(l.Graph, end.node, fields[end.node]) == "" {
 				continue
 			}
 			parts = append(parts, k)

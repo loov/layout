@@ -638,13 +638,13 @@ func (c *hierComponent) build() {
 // the chip. The edges that keep it there only rank, see rank.
 func (c *hierComponent) hangBefore() {
 	leads := map[*lnode]map[string]*lnode{}
-	ends := map[*lnode][]turnEnd{}
+	fields := map[*lnode][]string{} // see hangingPort
 	for _, edge := range c.graphdef.Edges {
 		if edge.loop() {
 			continue
 		}
-		ends[edge.From] = append(ends[edge.From], turnEnd{field: edge.FromField})
-		ends[edge.To] = append(ends[edge.To], turnEnd{field: edge.ToField})
+		fields[edge.From] = append(fields[edge.From], edge.FromField)
+		fields[edge.To] = append(fields[edge.To], edge.ToField)
 		if netEdge(&edge.Edge) && edge.To.Turns == 0 && edge.ToField != "" {
 			if leads[edge.From] == nil {
 				leads[edge.From] = map[string]*lnode{}
@@ -657,7 +657,7 @@ func (c *hierComponent) hangBefore() {
 		if !netEdge(&edge.Edge) || edge.From.Turns != 0 || edge.To.Turns == 0 || to == nil {
 			continue
 		}
-		if hangingPort(&c.graphdef.Graph, edge.To.def, ends[edge.To]) == "" {
+		if hangingPort(&c.graphdef.Graph, edge.To.def, fields[edge.To]) == "" {
 			continue
 		}
 		c.hangs = append(c.hangs, [2]*hier.Node{c.hnode(edge.To), c.hnode(to)})

@@ -164,6 +164,7 @@ func (graph *lgraph) turn(orient map[*Node]Orientation, free bool) {
 // allowed wins a tie.
 func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hanging map[*Node]bool) {
 	ends := map[*Node][]turnEnd{}
+	fields := map[*Node][]string{} // see hangingPort
 	for i, edge := range l.Graph.Edges {
 		path := l.Edges[i].Path
 		if edge.From == edge.To || len(path) < 2 {
@@ -178,6 +179,8 @@ func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hangi
 		}
 		ends[edge.From] = append(ends[edge.From], turnEnd{fromPort, edge.FromField, path[len(path)-1]})
 		ends[edge.To] = append(ends[edge.To], turnEnd{toPort, edge.ToField, path[0]})
+		fields[edge.From] = append(fields[edge.From], edge.FromField)
+		fields[edge.To] = append(fields[edge.To], edge.ToField)
 	}
 
 	// the pins of the wire of each port, see portSets
@@ -197,7 +200,7 @@ func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hangi
 	// the parts that hang from each wire
 	parts := map[port][]*Node{}
 	for _, node := range turnable {
-		hangs := hangingPort(l.Graph, node, ends[node])
+		hangs := hangingPort(l.Graph, node, fields[node])
 		if r := sets.root(port{node, hangs}); hangs != "" && pins[r] >= 3 {
 			parts[r] = append(parts[r], node)
 		}
@@ -225,7 +228,7 @@ func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hangi
 	orient, hanging = map[*Node]Orientation{}, map[*Node]bool{}
 	for _, node := range turnable {
 		center := l.Node(node).Center
-		hangs := hangingPort(l.Graph, node, ends[node])
+		hangs := hangingPort(l.Graph, node, fields[node])
 		r := sets.root(port{node, hangs})
 		if n := pins[r]; hangs != "" && n > 0 && n < 3 {
 			hangs = "" // nothing to hang across but the wire to it
@@ -275,10 +278,10 @@ type turnEnd struct {
 }
 
 // hangingPort returns the field a record of two ports hangs from, the one
-// that all its ends are at, or "" when it has other ports or ends
-// elsewhere, see pickTurns
-func hangingPort(graph *Graph, node *Node, ends []turnEnd) string {
-	if len(node.Ports) == 0 && node.Shape != Record || len(ends) == 0 {
+// that all its ends are at, given the fields of its ends, or "" when it
+// has other ports or ends elsewhere, see pickTurns
+func hangingPort(graph *Graph, node *Node, fields []string) string {
+	if len(node.Ports) == 0 && node.Shape != Record || len(fields) == 0 {
 		return ""
 	}
 	ports := make([]string, len(node.Ports))
@@ -300,10 +303,10 @@ func hangingPort(graph *Graph, node *Node, ends []turnEnd) string {
 	if len(ports) != 2 {
 		return ""
 	}
-	for _, e := range ends {
-		if e.field != ends[0].field {
+	for _, f := range fields {
+		if f != fields[0] {
 			return ""
 		}
 	}
-	return ends[0].field
+	return fields[0]
 }
