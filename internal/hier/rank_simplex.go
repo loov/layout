@@ -559,8 +559,9 @@ func (s *simplex) subtree(root, skip int32) []int32 {
 }
 
 // renumber assigns low/lim/parent within the subtree of root, starting the
-// numbering at next; used after an exchange to fix the lca subtree
-func (s *simplex) renumber(root int32, next int32) {
+// numbering at next, and returns the number after the last; used after an
+// exchange to fix the lca subtree, and by number for every tree
+func (s *simplex) renumber(root int32, next int32) int32 {
 	parentEdge := s.parent[root]
 	s.epoch++
 	s.mark[root] = s.epoch
@@ -595,6 +596,7 @@ func (s *simplex) renumber(root int32, next int32) {
 			s.stack = s.stack[:len(s.stack)-1]
 		}
 	}
+	return next
 }
 
 func (s *simplex) length(i int32) int32 { return s.rank[s.head[i]] - s.rank[s.tail[i]] }
@@ -756,39 +758,11 @@ func (s *simplex) number() {
 	for v := range s.n {
 		s.parent[v] = -1
 		s.low[v] = 0
-		s.cursor[v] = s.adjStart[v]
 	}
 	next := int32(1)
 	for root := range s.n {
-		if s.low[root] != 0 {
-			continue
-		}
-		s.stack = append(s.stack[:0], root)
-		s.low[root] = next
-		for len(s.stack) > 0 {
-			v := s.stack[len(s.stack)-1]
-			end := s.adjStart[v+1]
-			descended := false
-			for s.cursor[v] < end {
-				i := s.adj[s.cursor[v]]
-				s.cursor[v]++
-				if !s.tree[i] {
-					continue
-				}
-				w := s.other(i, v)
-				if s.low[w] == 0 {
-					s.low[w] = next
-					s.parent[w] = i
-					s.stack = append(s.stack, w)
-					descended = true
-					break
-				}
-			}
-			if !descended {
-				s.lim[v] = next
-				next++
-				s.stack = s.stack[:len(s.stack)-1]
-			}
+		if s.low[root] == 0 {
+			next = s.renumber(root, next)
 		}
 	}
 }
