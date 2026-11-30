@@ -357,21 +357,29 @@ func (g *groupMover) pairDelta(r int) float32 {
 
 	t := g.table(r)
 	cross := func(a, b, c, d float32) bool { return a < c && b > d || a > c && b < d }
+	// the table holds every edge as it was, the moved ones too, so its
+	// term counts the moved edges against themselves; the inner loop
+	// takes that back out and adds what they cross among themselves
 	delta := float32(0)
 	for i, e := range edges {
 		delta += e.weight * (t.crossing(e.a1, e.b1) - t.crossing(e.a0, e.b0))
 		for k, f := range edges {
 			w := e.weight * f.weight
+			// e after against f before came in with the table
 			if cross(e.a1, e.b1, f.a0, f.b0) {
 				delta -= w
 			}
+			// e before against f before went out with the table,
+			// once for each order of the pair
 			if cross(e.a0, e.b0, f.a0, f.b0) {
 				delta += w
 			}
 			if k > i {
+				// the pair after crosses, once
 				if cross(e.a1, e.b1, f.a1, f.b1) {
 					delta += w
 				}
+				// the pair before crossed, once
 				if cross(e.a0, e.b0, f.a0, f.b0) {
 					delta -= w
 				}
