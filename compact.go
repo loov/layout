@@ -130,11 +130,7 @@ func compact(l *Layout, grid compactGrid, free bool) {
 	// A jog between them narrows the drawing, but takes a row or column
 	// across: it stays when the area drops and Diagnose finds nothing
 	// more, see jogAxis.
-	area := func() Length {
-		lo, hi := l.Bounds()
-		return (hi.X - lo.X) * (hi.Y - lo.Y)
-	}
-	best := area()
+	best := l.area()
 	base := defectsOf(l)
 
 	// try reports whether jogging along x, or y with flip, at the runs
@@ -154,7 +150,7 @@ func compact(l *Layout, grid compactGrid, free bool) {
 		}
 		simplify()
 		settle()
-		a := area()
+		a := l.area()
 		d := defectsOf(l)
 		if a < best && !d.worse(base) {
 			best = a

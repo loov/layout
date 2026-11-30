@@ -13,11 +13,7 @@ func straightenJogs(l *Layout) {
 		return // moving nodes could take them out of their clusters
 	}
 	limit := 2 * l.Graph.EdgePadding
-	area := func() Length {
-		lo, hi := l.Bounds()
-		return (hi.X - lo.X) * (hi.Y - lo.Y)
-	}
-	best, base := area(), Diagnose(l).Score()
+	best, base := l.area(), Diagnose(l).Score()
 	for i, edge := range l.Graph.Edges {
 		for _, start := range []bool{false, true} {
 			path := l.Edges[i].Path
@@ -26,11 +22,10 @@ func straightenJogs(l *Layout) {
 				break
 			}
 			node := edge.To
-			q := [4]Vector{path[n-4], path[n-3], path[n-2], path[n-1]}
 			if start {
 				node = edge.From
-				q = [4]Vector{path[3], path[2], path[1], path[0]}
 			}
+			q := endQuad(path, start)
 			d, ok := jogAt(q, limit)
 			if !ok {
 				continue
@@ -51,7 +46,7 @@ func straightenJogs(l *Layout) {
 				p[n-1], p[n-2] = p[n-1].Add(d), p[n-2].Add(d)
 			}
 			l.Edges[i].Path = simplifyPath(p)
-			if a, score := area(), Diagnose(l).Score(); a <= best && score <= base {
+			if a, score := l.area(), Diagnose(l).Score(); a <= best && score <= base {
 				best, base = a, score
 				continue
 			}
@@ -199,6 +194,16 @@ func clearMarkedEnds(l *Layout) {
 	}
 }
 
+// endQuad returns the last four points of path, or with start the first
+// four reversed, so that q[3] is the end either way.
+func endQuad(path []Vector, start bool) [4]Vector {
+	if start {
+		return [4]Vector{path[3], path[2], path[1], path[0]}
+	}
+	n := len(path)
+	return [4]Vector{path[n-4], path[n-3], path[n-2], path[n-1]}
+}
+
 // liftRuns takes out the short jogs where an edge of a net leaves a node
 // and steps across to the run of its wire: it moves the run in line with
 // the node, the runs of the wire that run on from it, and the parts that
@@ -212,12 +217,8 @@ func liftRuns(l *Layout) {
 	}
 	// a part takes a row past a run it hangs off, so its jog is longer
 	limit := l.Graph.NodePadding + 2*l.Graph.EdgePadding
-	area := func() Length {
-		lo, hi := l.Bounds()
-		return (hi.X - lo.X) * (hi.Y - lo.Y)
-	}
 	ids := wireIDs(l.Graph.Edges)
-	best, base := area(), Diagnose(l).Score()
+	best, base := l.area(), Diagnose(l).Score()
 	for i := range l.Graph.Edges {
 		for _, start := range []bool{false, true} {
 			path := l.Edges[i].Path
@@ -225,10 +226,7 @@ func liftRuns(l *Layout) {
 			if ids[i] < 0 || n < 4 {
 				break
 			}
-			q := [4]Vector{path[n-4], path[n-3], path[n-2], path[n-1]}
-			if start {
-				q = [4]Vector{path[3], path[2], path[1], path[0]}
-			}
+			q := endQuad(path, start)
 			d, ok := jogAt(q, limit)
 			if !ok {
 				continue
@@ -238,7 +236,7 @@ func liftRuns(l *Layout) {
 				restoreLayout(l, saved)
 				continue
 			}
-			if a, score := area(), Diagnose(l).Score(); a <= best && score <= base {
+			if a, score := l.area(), Diagnose(l).Score(); a <= best && score <= base {
 				best, base = a, score
 				continue
 			}

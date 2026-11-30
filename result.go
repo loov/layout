@@ -173,6 +173,12 @@ func (l *Layout) Bounds() (min, max Vector) {
 	return min, max
 }
 
+// area returns the area of the bounding box, see Bounds.
+func (l *Layout) area() Length {
+	lo, hi := l.Bounds()
+	return (hi.X - lo.X) * (hi.Y - lo.Y)
+}
+
 // Extent returns the bounding box of the drawing, see Bounds, with the
 // top left moved to the origin unless the drawing reaches before it.
 func (l *Layout) Extent() (min, max Vector) {
