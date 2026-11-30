@@ -8,6 +8,7 @@ import (
 
 	"github.com/loov/layout"
 	"github.com/loov/layout/internal/draw"
+	"github.com/loov/layout/internal/pav"
 )
 
 // spreadSides gives every edge end on a side of a box a row, or on the
@@ -320,37 +321,23 @@ const fixedWeight = 1e6
 
 // spreadRows moves the ordered rows, or columns, want as little as
 // possible so that they are at least gap apart within [lo, hi], with fixed
-// ones moving only when they must. Shifting row n by n*gap turns this into
-// ordering, solved by pooling adjacent violators.
+// ones moving only when they must.
 func spreadRows(want []int, fixed []bool, lo, hi, gap int) []int {
-	type block struct {
-		sum, weight float64
-		n           int
-	}
-	var blocks []block
+	xs := make([]float64, len(want))
+	weight := make([]float64, len(want))
 	for n, row := range want {
-		weight := 1.0
+		xs[n] = float64(row)
+		weight[n] = 1
 		if fixed[n] {
-			weight = fixedWeight
-		}
-		blocks = append(blocks, block{float64(row-n*gap) * weight, weight, 1})
-		for len(blocks) > 1 {
-			a, b := blocks[len(blocks)-2], blocks[len(blocks)-1]
-			if a.sum/a.weight <= b.sum/b.weight {
-				break
-			}
-			blocks = append(blocks[:len(blocks)-2], block{a.sum + b.sum, a.weight + b.weight, a.n + b.n})
+			weight[n] = fixedWeight
 		}
 	}
+	xs = pav.Separate(xs, xs, weight, float64(gap), float64(lo), float64(hi))
 
-	rows := make([]int, 0, len(want))
-	for _, b := range blocks {
-		first := min(max(int(math.Round(b.sum/b.weight)), lo), hi-(len(want)-1)*gap)
-		for range b.n {
-			rows = append(rows, first+len(rows)*gap)
-		}
+	rows := make([]int, len(xs))
+	for n, x := range xs {
+		rows[n] = int(math.Round(x))
 	}
-
 	return rows
 }
 
