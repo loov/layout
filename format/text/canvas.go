@@ -372,12 +372,6 @@ func (c *canvas) rect(x0, y0, x1, y1 int, style string) {
 	c.set(x1, y1, s[3])
 }
 
-// walk draws a run from (x0,y0) to (x1,y1) as a horizontal then a
-// vertical leg, see drawStep
-func (c *canvas) walk(x0, y0, x1, y1 int) {
-	c.steps(point{x0, y0}, point{x1, y1}, c.drawStep)
-}
-
 // drawStep draws the line of a step from cell to cell, see steps
 func (c *canvas) drawStep(from, to point, dir uint8) {
 	c.line(from.X, from.Y, dir)

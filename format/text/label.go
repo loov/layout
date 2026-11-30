@@ -101,7 +101,7 @@ func (c *canvas) endLabel(edge *layout.Edge, label string, center layout.Vector,
 	}
 
 	// the cells of the line from the end, past the end on the box
-	cells := c.pathCells(nil, path)
+	cells := pathCells(nil, path)
 	if len(cells) > 0 {
 		cells = cells[1:]
 	}
@@ -313,7 +313,7 @@ func (c *canvas) besideEdge(x, y, w, h int, path []point, id edgeID) (int, int) 
 // along path, on either side of a column of it or above or below a row,
 // or else anywhere; x, y when there is none
 func (c *canvas) freeBeside(x, y, w, h int, path []point) (int, int) {
-	cells := c.pathCells(nil, path)
+	cells := pathCells(nil, path)
 	if len(cells) > 0 {
 		cells = cells[:len(cells)-1] // the cells steps leave from
 	}
@@ -393,7 +393,7 @@ func (c *canvas) apart(x, y, w, h int, id edgeID) int {
 // edge padding from their edge, which is a whole row in text, and
 // rounding can leave a blank row between them.
 func (c *canvas) nearEdge(x, y, w, h int, path []point, side point) (int, int, bool) {
-	cells := c.pathCells(nil, path)
+	cells := pathCells(nil, path)
 	if len(cells) == 0 && len(path) > 0 {
 		cells = append(cells, path[len(path)-1]) // a path of one cell
 	}

@@ -41,7 +41,7 @@ func (c *canvas) marker(style layout.Arrow, dir uint8, end point) (point, bool) 
 }
 
 // arrival returns the direction of the leg of the run between cells a
-// and b that reaches b, pointing at b. walk draws the horizontal leg
+// and b that reaches b, pointing at b. steps draws the horizontal leg
 // first, so from b when the run starts at b. Within a cell, it is the
 // direction of the segment from a to b in graph coordinates, p to q.
 func arrival(a, b point, startsAtB bool, p, q layout.Vector) uint8 {
@@ -129,7 +129,7 @@ func (c *canvas) centerLoop(cells []point, path layout.Path, node *layout.Node) 
 	}
 }
 
-// across adds bends to diagonal end segments, which walk draws as a
+// across adds bends to diagonal end segments, which steps draws as a
 // horizontal then a vertical leg, so that they leave and reach the boxes
 // across their borders instead of along them
 func (c *canvas) across(cells []point, from, to *layout.Node) []point {
@@ -238,7 +238,7 @@ func (c *canvas) drawEdge(edge *layout.Edge, path layout.Path, cells []point) {
 		dashed: edge.LineStyle == layout.Dashed || edge.LineStyle == layout.Dotted,
 		edge:   id,
 	}
-	c.pathSteps(cells, c.drawStep)
+	pathSteps(cells, c.drawStep)
 	head := edge.HeadMarker()
 
 	// merged edges share their ends, which get one marker; an end at a

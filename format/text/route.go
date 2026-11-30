@@ -188,21 +188,21 @@ func (c *canvas) endCells(end, next point, node *layout.Node, field string) []en
 func (c *canvas) clear(cells []point, id edgeID, merged bool) bool {
 	ends := map[point]bool{cells[0]: true, cells[len(cells)-1]: true}
 	if merged {
-		all := c.pathCells(nil, cells)
+		all := pathCells(nil, cells)
 		if len(all) >= 2 {
 			ends[all[1]], ends[all[len(all)-2]] = true, true
 		}
 	}
 	ok := true
-	c.pathSteps(cells, func(from, to point, dir uint8) {
+	pathSteps(cells, func(from, to point, dir uint8) {
 		ok = ok && c.passes(from, to, dir, id, ends[from], ends[to])
 	})
 	return ok
 }
 
-// steps calls step for every cell to cell step from a to b, as walk
-// draws them: along the row first, then the column
-func (c *canvas) steps(a, b point, step func(from, to point, dir uint8)) {
+// steps calls step for every cell to cell step from a to b, along the
+// row first, then the column, as edges are drawn, see canvas.drawStep
+func steps(a, b point, step func(from, to point, dir uint8)) {
 	for x := a.X; x != b.X; x += sign(b.X - x) {
 		dir := uint8(right)
 		if b.X < x {
@@ -221,17 +221,17 @@ func (c *canvas) steps(a, b point, step func(from, to point, dir uint8)) {
 }
 
 // pathSteps calls step for every cell to cell step along path, see steps
-func (c *canvas) pathSteps(path []point, step func(from, to point, dir uint8)) {
+func pathSteps(path []point, step func(from, to point, dir uint8)) {
 	for i := 0; i+1 < len(path); i++ {
-		c.steps(path[i], path[i+1], step)
+		steps(path[i], path[i+1], step)
 	}
 }
 
 // pathCells appends the cells along path, from its first to its last, to
 // cells; none when path takes no step
-func (c *canvas) pathCells(cells []point, path []point) []point {
+func pathCells(cells []point, path []point) []point {
 	first := true
-	c.pathSteps(path, func(from, to point, _ uint8) {
+	pathSteps(path, func(from, to point, _ uint8) {
 		if first {
 			cells = append(cells, from)
 			first = false

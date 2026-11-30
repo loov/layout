@@ -40,9 +40,9 @@ func TestOverlap(t *testing.T) {
 	c := &canvas{}
 	c.reset(5, 3)
 	c.pen.edge = 1
-	c.walk(0, 0, 4, 2) // right along the top, then down
+	steps(point{0, 0}, point{4, 2}, c.drawStep) // right along the top, then down
 	c.pen.edge = 2
-	c.walk(2, 0, 4, 1) // shares the top from x=2 and the start of the drop
+	steps(point{2, 0}, point{4, 1}, c.drawStep) // shares the top from x=2 and the start of the drop
 	var got string
 	for _, row := range c.rows {
 		for _, x := range row {
