@@ -74,15 +74,12 @@ func nudgeLabels(edges []*ledge, nodes []*lnode, clusters []*lcluster, pad, radi
 	}
 
 	free := func(edge *ledge, at Vector) bool { return clearOf(edge, at, true) }
-	for _, edge := range edges {
+	for i, edge := range edges {
 		if edge.Label == "" || len(edge.Path) < 2 || keep[edge] {
 			continue
 		}
 
-		// candidates in growing rings: along the rank first, then across
-		// it, then diagonally; never further from the edge than the text
-		// height, so the label stays attributable
-		own := paths[slices.Index(edges, edge)]
+		own := paths[i]
 		// snap to the drawn path first: the label was placed against a
 		// waypoint, but rounding and multi-edge offsets move the line
 		if p, ok := own.nearest(edge.LabelPos); ok {
