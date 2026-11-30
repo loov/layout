@@ -663,14 +663,20 @@ func (s *simplex) feasibleTree() {
 				break
 			}
 			var next int32
-			if in.Len() == 0 || (out.Len() > 0 && edgeKey.less(edgeKey{out[0].key - shift, out[0].edge}, edgeKey{in[0].key + shift, in[0].edge})) {
+			takeOut := in.Len() == 0
+			if !takeOut && out.Len() > 0 {
+				outSlack := edgeKey{out[0].key - shift, out[0].edge}
+				inSlack := edgeKey{in[0].key + shift, in[0].edge}
+				takeOut = outSlack.less(inSlack)
+			}
+			if takeOut {
 				e := heap.Pop(&out).(edgeKey)
-				shift += e.key - shift
+				shift = e.key
 				s.tree[e.edge] = true
 				next = s.head[e.edge]
 			} else {
 				e := heap.Pop(&in).(edgeKey)
-				shift -= e.key + shift
+				shift = -e.key
 				s.tree[e.edge] = true
 				next = s.tail[e.edge]
 			}
