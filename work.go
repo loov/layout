@@ -314,7 +314,8 @@ func (l *Layout) work() *lgraph {
 	return g
 }
 
-// Bounds returns the bounding box of all nodes and edge paths.
+// Bounds returns the bounding box of all nodes, clusters, edge paths and
+// labels.
 func (graph *lgraph) Bounds() (min, max Vector) {
 	b := emptyRect()
 	for _, node := range graph.Nodes {

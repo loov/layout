@@ -1866,8 +1866,7 @@ func (c *hierComponent) shapePaths() {
 		}
 
 		orthoEdges(c.graphdef, rows, c.graphdef.EdgePadding, c.pack)
-	}
-	if c.graphdef.Splines != SplinesOrtho {
+	} else {
 		spreadWaypoints(c.graphdef.Edges, c.graphdef.Nodes, c.graphdef.EdgePadding)
 		spreadEnds(c.graphdef, endSpacing)
 	}
