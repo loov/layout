@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"math"
 	"slices"
+
+	"github.com/loov/layout/internal/pav"
 )
 
 // orthoEdges rewrites edge paths into vertical and horizontal segments.
@@ -340,7 +342,7 @@ func slotEnds(graph *lgraph, pad Length, pack bool) (arcEnds []*ledge) {
 }
 
 // straightWeight is the weight of an end that keeps its straight x, see
-// slotSide: high enough that separate moves it only when the others
+// slotSide: high enough that pav.Separate moves it only when the others
 // cannot make room
 const straightWeight = 1e9
 
@@ -383,7 +385,7 @@ func slotSide(graph *lgraph, k nodeSide, list []slotEnd, parallel map[[2]*lnode]
 	list = o.list
 	want = o.want
 	weight = o.weight
-	o.slots = separate(o.slots, want, weight, slots.spacing, slots.lo, slots.hi)
+	o.slots = pav.Separate(o.slots, want, weight, slots.spacing, slots.lo, slots.hi)
 	xs := o.slots
 	for i, e := range list {
 		if weight[i] == straightWeight && (xs[i]-want[i]).Abs() < slots.spacing/1e3 {
@@ -1290,42 +1292,6 @@ func permute[T any](out, items []T, order []int) []T {
 		out = append(out, items[j])
 	}
 	return out
-}
-
-// separate moves the ordered positions want as little as possible, by
-// weighted squared distance, so that neighbors are at least gap apart and
-// all lie within [lo, hi]. Shifting position i by i*gap turns the gaps
-// into an order constraint, solved by pooling adjacent violators. The
-// positions go in xs.
-func separate(xs, want []Length, weight []float64, gap, lo, hi Length) []Length {
-	type block struct {
-		sum, weight float64
-		n           int
-	}
-
-	// most sides have few ends
-	var buf [16]block
-	blocks := buf[:0]
-	for i, x := range want {
-		blocks = append(blocks, block{(float64(x) - float64(i)*float64(gap)) * weight[i], weight[i], 1})
-		for len(blocks) > 1 {
-			a, b := blocks[len(blocks)-2], blocks[len(blocks)-1]
-			if a.sum/a.weight <= b.sum/b.weight {
-				break
-			}
-			blocks = append(blocks[:len(blocks)-2], block{a.sum + b.sum, a.weight + b.weight, a.n + b.n})
-		}
-	}
-
-	xs = xs[:0]
-	for _, b := range blocks {
-		y := min(max(b.sum/b.weight, float64(lo)), float64(hi-Length(len(want)-1)*gap))
-		for range b.n {
-			xs = append(xs, Length(y+float64(len(xs))*float64(gap)))
-		}
-	}
-
-	return xs
 }
 
 // mergeEdges adds the edge ends that merge, see Graph.MergeEdges, to

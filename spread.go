@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"math"
 	"slices"
+
+	"github.com/loov/layout/internal/pav"
 )
 
 // spreadWaypoints moves interior path points that several edges share
@@ -222,7 +224,7 @@ func spreadSides(graph *lgraph, minSep Length) {
 			weight[i] = 1
 		}
 		reach := node.Radius.X - gap/2
-		xs := separate(nil, want, weight, gap, node.Center.X-reach, node.Center.X+reach)
+		xs := pav.Separate(nil, want, weight, gap, node.Center.X-reach, node.Center.X+reach)
 		for i, e := range ends {
 			p := Vector{xs[i], node.Center.Y + node.halfHeightAt(xs[i])}
 			if !k.bottom {
