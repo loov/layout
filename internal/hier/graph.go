@@ -2,6 +2,7 @@ package hier
 
 import (
 	"iter"
+	"slices"
 	"strconv"
 )
 
@@ -322,7 +323,7 @@ func (graph *Graph) forgetEdge(src, dst *Node) {
 // other way
 func (graph *Graph) reverseEdge(src, dst *Node) {
 	weight, minlen := graph.Weight(src, dst), graph.MinLen(src, dst)
-	if dst.Out.Contains(src) {
+	if slices.Contains(dst.Out, src) {
 		weight += graph.Weight(dst, src)
 		minlen = max(minlen, graph.MinLen(dst, src))
 	}

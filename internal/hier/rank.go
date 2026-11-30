@@ -44,7 +44,7 @@ func flipBackwardEdges(graph *Graph) {
 
 	for _, edge := range backward {
 		// a duplicate edge is listed once per copy, the first reverses all
-		if edge[0].Out.Contains(edge[1]) {
+		if slices.Contains(edge[0].Out, edge[1]) {
 			graph.reverseEdge(edge[0], edge[1])
 		}
 	}

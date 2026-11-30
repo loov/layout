@@ -29,60 +29,24 @@ func (nodes NodeSet) Include(n *Node) bool {
 	return true
 }
 
-// Nodes is a list of node identifiers
+// Nodes is a list of nodes
 type Nodes []*Node
 
 // Clear clears the list
 func (nodes *Nodes) Clear() { *nodes = nil }
 
-// Clone makes a clone of the list
-func (nodes *Nodes) Clone() *Nodes {
-	result := make(Nodes, len(*nodes))
-	copy(result, *nodes)
-	return &result
-}
-
-// Contains returns whether node is present in this list
-func (nodes *Nodes) Contains(node *Node) bool { return nodes.IndexOf(node) >= 0 }
-
 // Append adds node to the list without checking for duplicates
 func (nodes *Nodes) Append(node *Node) { *nodes = append(*nodes, node) }
 
-// Include adds node to the list if it doesn't contain it already
-func (nodes *Nodes) Include(node *Node) {
-	if !nodes.Contains(node) {
-		nodes.Append(node)
-	}
-}
-
 // Remove removes node, including any duplicates
 func (nodes *Nodes) Remove(node *Node) {
-	i := nodes.IndexOf(node)
-	for i >= 0 {
-		nodes.Delete(i)
-		i = nodes.indexOfAt(node, i)
-	}
+	*nodes = slices.DeleteFunc(*nodes, func(n *Node) bool { return n == node })
 }
 
-// Delete deletes
-func (nodes *Nodes) Delete(i int) { *nodes = append((*nodes)[:i], (*nodes)[i+1:]...) }
-
-// Normalize sorts and removes duplicates from the list
+// Normalize sorts by ID and removes duplicates from the list
 func (nodes *Nodes) Normalize() {
 	slices.SortStableFunc(*nodes, func(a, b *Node) int { return cmp.Compare(a.ID, b.ID) })
-
-	{ // remove duplicates from sorted array
-		var p *Node
-		unique := (*nodes)[:0]
-		for _, n := range *nodes {
-			if p != n {
-				unique = append(unique, n)
-				p = n
-			}
-		}
-
-		*nodes = unique
-	}
+	*nodes = slices.Compact(*nodes)
 }
 
 // SortDescending sorts nodes in descending order of outdegree
@@ -95,24 +59,4 @@ func (nodes Nodes) SortDescending() Nodes {
 	})
 
 	return nodes
-}
-
-// IndexOf finds the node index in this list
-func (nodes *Nodes) IndexOf(node *Node) int {
-	for i, x := range *nodes {
-		if x == node {
-			return i
-		}
-	}
-	return -1
-}
-
-// indexOfAt finds the node index starting from offset
-func (nodes *Nodes) indexOfAt(node *Node, offset int) int {
-	for i, x := range (*nodes)[offset:] {
-		if x == node {
-			return offset + i
-		}
-	}
-	return -1
 }

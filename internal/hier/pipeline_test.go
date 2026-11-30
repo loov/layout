@@ -2,6 +2,7 @@ package hier
 
 import (
 	"math/rand"
+	"slices"
 	"testing"
 )
 
@@ -31,7 +32,7 @@ func checkPipeline(t *testing.T, name string, graph *Graph) {
 			if dst.Rank-src.Rank != 1 {
 				t.Errorf("%s: edge %v->%v spans %d", name, src, dst, dst.Rank-src.Rank)
 			}
-			if !dst.In.Contains(src) {
+			if !slices.Contains(dst.In, src) {
 				t.Errorf("%s: edge %v->%v missing from In", name, src, dst)
 			}
 		}

@@ -205,7 +205,7 @@ func (graph *Graph) reverseBackward() {
 	}
 	for _, src := range graph.Nodes {
 		for _, dst := range slices.Clone(src.Out) {
-			if !graph.Backward[[2]ID{src.ID, dst.ID}] || !src.Out.Contains(dst) {
+			if !graph.Backward[[2]ID{src.ID, dst.ID}] || !slices.Contains(src.Out, dst) {
 				continue
 			}
 			graph.reverseEdge(src, dst)
