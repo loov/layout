@@ -2,6 +2,7 @@ package hier
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -46,5 +47,40 @@ func TestOrderRanksChains(t *testing.T) {
 	OrderRanksChains(graph)
 	if got := graph.TotalCrossings(); got != 1 {
 		t.Errorf("with flat edges got %v crossings, want 1", got)
+	}
+}
+
+// Each chain passes two ranks with flat edges unrelated to the other
+// chains. Doubling the graph doubles the work of a local crossing count.
+func BenchmarkChainsWithFlatEdges(b *testing.B) {
+	for _, n := range []int{100, 500, 2000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			g := NewGraph()
+			add := func() *Node {
+				a := g.AddNode()
+				a.Rank = len(g.ByRank)
+				g.ByRank = append(g.ByRank, Nodes{a})
+				return a
+			}
+			s := add()
+			for range n {
+				for range 2 {
+					v := add()
+					w := g.AddNode()
+					w.Rank = v.Rank
+					g.ByRank[v.Rank] = append(g.ByRank[v.Rank], w)
+					g.Flat = append(g.Flat, [2]*Node{v, w})
+					g.AddEdge(g.ByRank[v.Rank-1][0], v)
+				}
+				z := add()
+				g.AddEdge(g.ByRank[z.Rank-1][0], z)
+				g.AddEdge(s, z)
+				s = z
+			}
+			AddVirtuals(g)
+			for b.Loop() {
+				OrderRanksChains(g)
+			}
+		})
 	}
 }
