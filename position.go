@@ -123,23 +123,43 @@ func (c *hierComponent) reserveEnds() {
 	}
 }
 
-// reserveLanes makes room across the rank for edges along it between
-// the same nodes, which run side by side, see assignPaths
+// reserveLanes numbers the lanes of each route once for sizing and
+// routing. Edges of a net to the same port take one lane together.
 func (c *hierComponent) reserveLanes() {
-	lanes := map[[2]hier.ID]int{}
+	type end struct {
+		star  int
+		to    *lnode
+		field string
+		port  Compass
+	}
+	shared := map[end]int{}
+	c.laneCount = make(map[*hier.Edge]int, len(c.graphdef.Edges))
 	for _, edge := range c.graphdef.Edges {
-		from, to := c.hends(edge)
-		if !edge.loop() && from.Rank == to.Rank {
-			lanes[unorderedPair(from.ID, to.ID)]++
+		if edge.loop() {
+			continue
 		}
+		e, _ := c.hierEdge(edge)
+		if e == nil {
+			continue
+		}
+		edge.lane = c.laneCount[e]
+		if star := c.graphdef.stars[edge]; star != 0 {
+			key := end{star, edge.To, edge.ToField, edge.ToPort}
+			if lane, ok := shared[key]; ok {
+				edge.lane = lane
+				continue
+			}
+			shared[key] = edge.lane
+		}
+		c.laneCount[e]++
 	}
 
 	spacing := c.laneSpacing()
-	for pair, n := range lanes {
-		if n < 2 {
+	for e, n := range c.laneCount {
+		if n < 2 || !e.Flat {
 			continue
 		}
-		for _, id := range pair {
+		for _, id := range []hier.ID{e.From.ID, e.To.ID} {
 			node := c.reverse[id]
 			if node.Shape == PointShape {
 				continue
@@ -230,27 +250,11 @@ func (c *hierComponent) sizeNodes() {
 	}
 }
 
-// widenParallel widens the virtual nodes of the edges between the same
-// two nodes, which share them, by as far as assignPaths spreads the edges
-// apart, so that positioning keeps the other edges clear of them
+// widenParallel leaves room for the offsets assignPaths gives each lane.
 func (c *hierComponent) widenParallel() {
-	pairs := map[[2]hier.ID]int{}
-	for _, edge := range c.graphdef.Edges {
-		if !edge.loop() {
-			pairs[unorderedPair(c.nodes[edge.From], c.nodes[edge.To])]++
-		}
-	}
-	for _, source := range c.graph.Nodes {
-		if source.Virtual {
-			continue
-		}
-		for _, out := range source.Out {
-			target := out.ChainEnd()
-			n := pairs[unorderedPair(source.ID, target.ID)]
-			if n <= 1 {
-				continue
-			}
-			for v := range out.Chain() {
+	for e, n := range c.laneCount {
+		if n > 1 {
+			for _, v := range e.Chain {
 				v.Radius.X += float32(Length(n-1) * c.graphdef.EdgePadding)
 			}
 		}

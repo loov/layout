@@ -246,30 +246,6 @@ func (c *hierComponent) placeLoop(edge *ledge, loops *loopCount) {
 // that run as one hierarchical edge share one route, so they are spread out
 func (c *hierComponent) assignPaths(edgePaths map[*hier.Edge]Path, byRank [][]*lnode) {
 	obstacles := newObstacles(byRank, c.graphdef.EdgePadding)
-	pairKey := func(edge *ledge) *hier.Edge { e, _ := c.hierEdge(edge); return e }
-	// the edges that run as one hierarchical edge take lanes side by side,
-	// but for the edges of a net to the same port, which run as one
-	type lane struct {
-		star  int
-		to    *lnode
-		field string
-		port  Compass
-	}
-	laneOf := func(edge *ledge) any {
-		if star := c.graphdef.stars[edge]; star != 0 {
-			return lane{star, edge.To, edge.ToField, edge.ToPort}
-		}
-		return edge
-	}
-	pairCount := make(map[*hier.Edge]int, len(c.graphdef.Edges))
-	lanes := map[any]int{}
-	for _, edge := range c.graphdef.Edges {
-		k := laneOf(edge)
-		if _, ok := lanes[k]; !ok {
-			lanes[k] = pairCount[pairKey(edge)]
-			pairCount[pairKey(edge)]++
-		}
-	}
 	loops := countLoops(c.graphdef.Edges)
 
 	for _, edge := range c.graphdef.Edges {
@@ -296,16 +272,14 @@ func (c *hierComponent) assignPaths(edgePaths map[*hier.Edge]Path, byRank [][]*l
 			path = append(path[:len(path)-1:len(path)-1], edge.To.CompassPoint(edge.ToPort))
 		}
 
-		key := pairKey(edge)
-		if n := pairCount[key]; n > 1 {
-			k := lanes[laneOf(edge)]
+		if n := c.laneCount[e]; n > 1 {
 			// a straight edge between neighbors along a rank
 			along := len(path) == 2 && edge.flat
 			spacing := 2 * c.graphdef.EdgePadding
 			if along {
 				spacing = c.laneSpacing()
 			}
-			offset := centeredOffset(k, n, spacing)
+			offset := centeredOffset(edge.lane, n, spacing)
 			path = offsetPath(path, offset, edge.From, edge.To, along)
 		}
 

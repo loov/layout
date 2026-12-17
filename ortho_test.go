@@ -19,6 +19,10 @@ func TestReversedEdgeRunsOnItsOwnChain(t *testing.T) {
 	if !reversed || down == up || len(up.Chain) == 0 || up.Chain[0] == down.Chain[0] {
 		t.Errorf("reversed edge shares the chain of the other: %v %v", down.Chain, up.Chain)
 	}
+	c.reserveLanes()
+	if c.laneCount[down] != 1 || c.laneCount[up] != 1 {
+		t.Errorf("separate routes should each reserve one lane, got %v", c.laneCount)
+	}
 }
 
 // TestOrthoTrackCycle routes three edges between two ranks that each enter

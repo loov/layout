@@ -80,6 +80,7 @@ type ledge struct {
 	// flat is set for an edge whose ends are on one rank, loops too, see
 	// hierComponent.rank
 	flat bool
+	lane int // index on the shared route, see reserveLanes
 	// turns holds, for an edge along a rank between ports on the sides
 	// of its nodes, which segments of its path turn back in the channel
 	// below the rank, 1, or above it, -1, see flatPortPath

@@ -413,6 +413,7 @@ type hierComponent struct {
 	labelNode map[*hier.Node][]*ledge // the labels the middle virtual node of an edge carries
 	parallel  map[*ledge]int          // which of the parallel hierarchical edges an edge runs as, see build
 	added     map[[2]hier.ID]int      // distinct port pairs by (src, dst)
+	laneCount map[*hier.Edge]int      // lanes sharing each route, see reserveLanes
 	flatBelow map[*lnode]Length       // room below a node for the labels of edges along its rank
 	flatLead  map[[2]hier.ID]bool     // the way edges along a rank to feedback loops lead, see placeFeedback
 	bands     []feedbackBand          // the feedback loops, see placeFeedback
@@ -524,11 +525,3 @@ func outlines(node *lnode) Length { return Length(max(node.Peripheries-1, 0)) * 
 // endSpacing is the least distance between the ends of edges along a
 // node's side, see spreadEnds
 const endSpacing Length = 9 * Point
-
-// unorderedPair returns a and b in increasing order
-func unorderedPair(a, b hier.ID) [2]hier.ID {
-	if a > b {
-		a, b = b, a
-	}
-	return [2]hier.ID{a, b}
-}
