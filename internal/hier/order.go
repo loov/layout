@@ -97,6 +97,13 @@ func OrderRanksN(graph *Graph, iterations int, groups bool) {
 func orderTies(graph *Graph) {
 	flat := flatNeighbors(graph)
 
+	touching := false
+	for _, p := range graph.Ports {
+		if abs(p[0]) == 0.5 || abs(p[1]) == 0.5 {
+			touching = true
+			break
+		}
+	}
 	// every swap puts a pair in order, so this ends
 	graph.swapNeighbors(math.MaxInt, func(i int, left, right *Node) bool {
 		if right.ID > left.ID || left.Cluster != right.Cluster ||
@@ -107,8 +114,22 @@ func orderTies(graph *Graph) {
 		if before, after := graph.crossingsBothWays(left, right); before != after {
 			return false
 		}
-		return graph.edgeLength(left, i)+graph.edgeLength(right, i+1) == graph.edgeLength(left, i+1)+graph.edgeLength(right, i) &&
-			flatShorter(flat, left, right) == 0
+		if graph.edgeLength(left, i)+graph.edgeLength(right, i+1) != graph.edgeLength(left, i+1)+graph.edgeLength(right, i) ||
+			flatShorter(flat, left, right) != 0 {
+			return false
+		}
+		if !touching {
+			return true
+		}
+
+		// Ports on adjacent sides can touch. Moving either endpoint
+		// can change crossings with the next neighbor as well.
+		lo, hi := max(0, left.Rank-1), min(len(graph.ByRank)-1, left.Rank+1)
+		before := graph.layerCrossings(lo, hi)
+		left.Pos, right.Pos = i+1, i
+		after := graph.layerCrossings(lo, hi)
+		left.Pos, right.Pos = i, i+1
+		return before == after
 	})
 }
 

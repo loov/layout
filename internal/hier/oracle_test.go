@@ -294,3 +294,21 @@ func TestSidesCrossingLarge(t *testing.T) {
 		}
 	}
 }
+
+func TestOrderTiesTouchingPorts(t *testing.T) {
+	g := NewGraph()
+	a, b, x, y := g.AddNode(), g.AddNode(), g.AddNode(), g.AddNode()
+	x.Rank, y.Rank = 1, 1
+	g.ByRank = []Nodes{{b, a}, {x, y}}
+	for _, u := range g.ByRank[0] {
+		for _, v := range g.ByRank[1] {
+			g.AddEdge(u, v)
+		}
+	}
+	g.Ports = map[[2]ID][2]float32{{b.ID, y.ID}: {.5, 0}, {a.ID, x.ID}: {-.5, 0}}
+	before := g.TotalCrossings()
+	orderTies(g)
+	if after := g.TotalCrossings(); after != before {
+		t.Fatalf("crossings changed from %v to %v", before, after)
+	}
+}
