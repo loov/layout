@@ -376,6 +376,10 @@ func (c *hierComponent) reserveSides() {
 			port  Compass
 			ahead int // how the other end's rank lies from this one's
 		}{{edge.From, edge.FromField, edge.FromPort, to - from}, {edge.To, edge.ToField, edge.ToPort, from - to}} {
+			side := fieldSide(end.port)
+			if side == CompassAuto || side == North && end.ahead <= 0 || side == South && end.ahead >= 0 {
+				continue
+			}
 			// outside text the ends at a pin share a track
 			if k := (pin{end.node, end.field, end.port}); !c.graphdef.ForText {
 				if seen[k] {
@@ -385,21 +389,14 @@ func (c *hierComponent) reserveSides() {
 			}
 			id := c.nodes[end.node]
 			e := ends[id]
-			switch fieldSide(end.port) {
+			switch side {
 			case West:
 				e[0]++
 			case East:
 				e[1]++
-			case North:
-				if end.ahead > 0 {
-					e[0]++
-					e[1]++
-				}
-			case South:
-				if end.ahead < 0 {
-					e[0]++
-					e[1]++
-				}
+			case North, South:
+				e[0]++
+				e[1]++
 			}
 			ends[id] = e
 		}

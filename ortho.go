@@ -190,7 +190,7 @@ func findOutTracks(graph *lgraph) *outTracks {
 	type end struct {
 		outEnd
 		pin   pin
-		at    Length // along the side
+		up    bool
 		order Length // the ends that turn first come first
 	}
 	groups := map[group][]end{}
@@ -211,14 +211,14 @@ func findOutTracks(graph *lgraph) *outTracks {
 			if !start {
 				node, port, field, p, next, far = edge.To, edge.ToPort, edge.ToField, path[len(path)-1], path[len(path)-2], path[0]
 			}
-			e := end{outEnd: outEnd{edge, start}, pin: pin{field, port}, at: p.Y}
+			e := end{outEnd: outEnd{edge, start}, pin: pin{field, port}}
 			switch {
 			case sideways(port):
 				// ends heading down turn the lowest first, those
 				// heading up the highest first; down before up
 				e.order = -p.Y
 				if next.Y < p.Y {
-					e.order = p.Y + Length(math.MaxFloat32/2)
+					e.up, e.order = true, p.Y
 				}
 				add(group{node, port, false}, e)
 			case faceAway(node, port, far):
@@ -235,7 +235,15 @@ func findOutTracks(graph *lgraph) *outTracks {
 
 	for _, g := range keys {
 		ends := groups[g]
-		slices.SortStableFunc(ends, func(a, b end) int { return cmp.Compare(a.order, b.order) })
+		slices.SortStableFunc(ends, func(a, b end) int {
+			if a.up != b.up {
+				if a.up {
+					return 1
+				}
+				return -1
+			}
+			return cmp.Compare(a.order, b.order)
+		})
 		k := map[pin]int{}
 		for _, e := range ends {
 			t, ok := k[e.pin]

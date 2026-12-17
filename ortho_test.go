@@ -95,3 +95,36 @@ func TestSteeperCrossingPastPeak(t *testing.T) {
 		t.Errorf("got %v, want a move between 0 and 128", got)
 	}
 }
+
+func TestSideTrackOrder(t *testing.T) {
+	for _, side := range []Compass{North, East} {
+		g := NewDigraph()
+		g.Shape, g.Splines = Box, SplinesOrtho
+		e := g.Edge("a", "b")
+		n := e.To
+		n.FixedSize, n.MinSize = true, Vector{100, 100}
+		n.Ports = []Port{{Name: "p", Side: side, Offset: 10}, {Name: "q", Side: side, Offset: 80}}
+		if side == North {
+			e.ToField = "p"
+			f := g.Edge("b", "c")
+			f.FromField, f.ToPort = "p", North
+			d := g.Node("d")
+			g.SameRank = [][]*Node{{n, d}}
+			x, _ := Hierarchical(g, Options{NoCompact: true})
+			g.Edges[0], g.Edges[1] = g.Edges[1], g.Edges[0]
+			y, _ := Hierarchical(g, Options{NoCompact: true})
+			if x.Node(d).Center.X != y.Node(d).Center.X {
+				t.Errorf("side reservations depend on edge order %v vs %v", x.Node(d), y.Node(d))
+			}
+		} else {
+			f := NewEdge(e.From, e.To)
+			g.AddEdge(f)
+			e.ToField, f.ToField = "q", "p"
+			x, _ := Hierarchical(g, Options{NoCompact: true})
+			p, q := x.Edge(f).Path, x.Edge(e).Path
+			if p[len(p)-2].X >= q[len(q)-2].X {
+				t.Errorf("upper port should turn first %v %v", p, q)
+			}
+		}
+	}
+}
