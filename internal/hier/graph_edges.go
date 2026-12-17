@@ -14,8 +14,8 @@ func NewGraphFromEdgeList(edgeList [][]int) *Graph {
 	graph := NewGraph()
 
 	for from, out := range edgeList {
+		graph.ensureNode(from)
 		for _, to := range out {
-			graph.ensureNode(from)
 			graph.ensureNode(to)
 			graph.AddEdge(graph.Nodes[from], graph.Nodes[to])
 		}

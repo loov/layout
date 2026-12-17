@@ -1,5 +1,15 @@
 package hier
 
+import "testing"
+
+func TestEdgeListNodeCount(t *testing.T) {
+	for _, test := range TestGraphs {
+		if got := test.Make().NodeCount(); got != len(test.Edges) {
+			t.Errorf("%s has %d nodes, want %d", test.Name, got, len(test.Edges))
+		}
+	}
+}
+
 type TestGraph struct {
 	Name   string
 	Cyclic bool
