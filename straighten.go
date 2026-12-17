@@ -347,6 +347,17 @@ func (st *straightener) tryMove(node *hier.Node, x, wide float32, before []float
 	}
 	st.kept = kept
 	st.move(node, x)
+	for _, cluster := range st.graph.Clusters {
+		i := node.Rank - cluster.MinRank
+		if i < 0 || i >= len(cluster.Left) || cluster.MinWidth == 0 {
+			continue
+		}
+		left, right := cluster.Left[i], cluster.Right[i]
+		if right.Center.X-left.Center.X+left.Radius.X+right.Radius.X+1e-3 < cluster.MinWidth {
+			st.restore(before)
+			return false
+		}
+	}
 	if st.width() > wide+0.5 || slices.ContainsFunc(kept, func(n *hier.Node) bool { return !st.balanced(n) }) ||
 		slices.ContainsFunc(st.graph.Nodes, func(n *hier.Node) bool { return st.fork(n) && n.Center.X != before[n.ID] }) {
 		st.restore(before)

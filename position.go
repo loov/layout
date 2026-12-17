@@ -301,8 +301,25 @@ func (c *hierComponent) reserveClusterLabels() {
 		cluster := c.clusters[clusterdef]
 		pad := float32(c.graphdef.RowPadding / 2)
 		top, bottom := pad, pad
-		top += float32(c.labelRow(clusterdef))
+		if c.graphdef.RankDir == BottomToTop {
+			bottom += float32(c.labelRow(clusterdef))
+		} else {
+			top += float32(c.labelRow(clusterdef))
+		}
+		if clusterdef.Label != "" && !c.graphdef.RankDir.Sideways() {
+			// The finished box keeps only half of each border radius.
+			border := (cluster.Left[0].Radius.X + cluster.Right[0].Radius.X) / 2
+			cluster.MinWidth = float32(c.graphdef.labelSpan(clusterdef.Label)) + border
+		}
 		if clusterdef.Label != "" && c.graphdef.RankDir.Sideways() {
+			if !c.graphdef.ForText {
+				// In the rank frame the left border becomes the top. The
+				// first member leaves one and a half border radii plus padding.
+				height := c.graphdef.ClusterLabelSize(clusterdef.Label).Y
+				for _, left := range cluster.Left {
+					left.Radius.X = max(left.Radius.X, float32((height-c.graphdef.NodePadding)/1.5))
+				}
+			}
 			// the label runs along the ranks: the box reaches as far on
 			// both sides, into the ranks next to it where they leave room,
 			// see clearClusterLabels

@@ -210,7 +210,7 @@ func TestWires(t *testing.T) {
 func TestWireMembership(t *testing.T) {
 	for _, name := range []string{"X", "Y"} {
 		g := layout.NewGraph()
-		a, b, c, d := layout.Vector{}, layout.Vector{100, 0}, layout.Vector{0, 100}, layout.Vector{100, 100}
+		a, b, c, d := layout.Vector{}, layout.Vector{X: 100, Y: 0}, layout.Vector{X: 0, Y: 100}, layout.Vector{X: 100, Y: 100}
 		for i, p := range []*layout.Vector{&a, &b, &c, &d} {
 			g.Node(string(rune('a' + i))).Pos = p
 		}
@@ -241,7 +241,7 @@ func TestWireMembership(t *testing.T) {
 func TestPinnedPrecisionAndWhitespace(t *testing.T) {
 	g := layout.NewGraph()
 	a, b := g.Node("a"), g.Node("b")
-	a.Pos, b.Pos = &layout.Vector{1000000000, 100}, &layout.Vector{1000000064, 100}
+	a.Pos, b.Pos = &layout.Vector{X: 1000000000, Y: 100}, &layout.Vector{X: 1000000064, Y: 100}
 	a.Label = "test    test"
 	a.FixedSize = true
 	g.Shape = layout.Box
@@ -277,5 +277,22 @@ func TestPaintParentFirst(t *testing.T) {
 	}
 	if strings.Index(out.String(), ">outer<") >= strings.Index(out.String(), ">inner<") {
 		t.Fatal("child painted before parent")
+	}
+}
+
+func TestMultilineClusterLabel(t *testing.T) {
+	g := layout.NewGraph()
+	g.Clusters = []*layout.Cluster{{Nodes: []*layout.Node{g.Node("a")}, Label: "TOP\nMIDDLE\nBOTTOM"}}
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Write(&out, l); err != nil {
+		t.Fatal(err)
+	}
+	y := l.Clusters[0].TopLeft.Y + g.LineHeight/2
+	if !strings.Contains(out.String(), "y='"+y.String()+"' font-size='14' fill='#000000'>TOP</text>") {
+		t.Fatalf("first line should be centered at y=%v", y)
 	}
 }

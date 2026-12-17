@@ -381,8 +381,9 @@ func (svg *writer) writeClusters(l *layout.Layout) {
 		svg.write(" stroke='%v'", dkcolor(cluster.LineColor))
 		svg.write("></rect>")
 		if cluster.Label != "" {
-			center := layout.Vector{X: (box.TopLeft.X + box.BottomRight.X) / 2, Y: box.TopLeft.Y + graph.LineHeight/2}
-			svg.writeLabel(graph, cluster.Label, center, layout.Vector{X: radius.X, Y: graph.LineHeight / 2}, graph.FontSize, "", nil)
+			half := graph.ClusterLabelSize(cluster.Label).Y / 2
+			center := layout.Vector{X: (box.TopLeft.X + box.BottomRight.X) / 2, Y: box.TopLeft.Y + half}
+			svg.writeLabel(graph, cluster.Label, center, layout.Vector{X: radius.X, Y: half}, graph.FontSize, "", nil)
 		}
 	}
 	for _, cluster := range graph.Clusters {

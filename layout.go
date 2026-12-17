@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/loov/layout/internal/draw"
 	"github.com/loov/layout/internal/hier"
 )
 
@@ -525,9 +526,24 @@ func (c *hierComponent) packed(node *lnode) Length {
 	return min(0, c.graphdef.EdgePadding+outlines(node)-node.Radius.X)
 }
 
-// labelSpan returns the length of the box side along a cluster's label
-func (g *Graph) labelSpan(label string) Length {
-	return 2 * (g.textRadius(label, "", g.FontSize).X + g.EdgePadding)
+// ClusterLabelSize returns the size of the graphical label at the top
+// of a cluster, without the spacing between the label and the frame.
+func (g *Graph) ClusterLabelSize(label string) Vector {
+	if label == "" {
+		return Vector{}
+	}
+	if draw.IsHTMLLabel(label) {
+		return g.htmlLabelRadius(label, "", g.FontSize).Scale(2)
+	}
+	return g.textRadius(label, "", g.FontSize).Scale(2)
+}
+
+// labelSpan includes the room on both sides of the cluster label.
+func (g *lgraph) labelSpan(label string) Length {
+	if g.ForText {
+		return Length(draw.Columns(draw.ClusterLabel(label)))*g.cellWidth() + max(2*g.EdgePadding, 3*g.cellWidth())
+	}
+	return g.ClusterLabelSize(label).X + 2*g.EdgePadding
 }
 
 // labelRow returns the height of the row a cluster's label takes under its
@@ -540,11 +556,11 @@ func (c *hierComponent) labelRow(cluster *lcluster) Length {
 	switch {
 	case c.graphdef.RankDir.Sideways(), label == "" && !c.graphdef.ForText:
 		return 0
-	case label == "":
-		label = " "
+	case c.graphdef.ForText:
+		return c.graphdef.LineHeight
 	}
 
-	return 2 * c.graphdef.textRadius(label, "", c.graphdef.FontSize).Y
+	return c.graphdef.ClusterLabelSize(label).Y
 }
 
 // outlines returns the room the extra outlines of a node take

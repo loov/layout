@@ -99,9 +99,12 @@ func boxClusters(graph *lgraph) {
 		b = b.grow(pad)
 		tl, br := b.Min, b.Max
 		if cluster.Label != "" {
-			label := graph.textRadius(cluster.Label, "", graph.FontSize)
-			tl.Y -= 2 * label.Y
-			if grow := 2*(label.X+graph.EdgePadding) - (br.X - tl.X); grow > 0 {
+			height := graph.LineHeight
+			if !graph.ForText {
+				height = graph.ClusterLabelSize(cluster.Label).Y
+			}
+			tl.Y -= height
+			if grow := graph.labelSpan(cluster.Label) - (br.X - tl.X); grow > 0 {
 				tl.X, br.X = tl.X-grow/2, br.X+grow/2
 			}
 		}

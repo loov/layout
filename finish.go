@@ -69,7 +69,11 @@ func (c *hierComponent) placeClusters() {
 		// enclose nested boxes
 		left, top = min(left, clusterdef.TopLeft.X), min(top, clusterdef.TopLeft.Y)
 		right, bottom = max(right, clusterdef.BottomRight.X), max(bottom, clusterdef.BottomRight.Y)
-		top -= c.labelRow(clusterdef)
+		if c.graphdef.RankDir == BottomToTop {
+			bottom += c.labelRow(clusterdef)
+		} else {
+			top -= c.labelRow(clusterdef)
+		}
 		if clusterdef.Label != "" && c.graphdef.RankDir.Sideways() {
 			if short := c.graphdef.labelSpan(clusterdef.Label) - (bottom - top); short > 0 {
 				up := Length(0.5)

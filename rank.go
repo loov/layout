@@ -283,12 +283,6 @@ func (c *hierComponent) hierEdge(edge *ledge) (*hier.Edge, bool) {
 func (c *hierComponent) addClusters() {
 	for _, clusterdef := range c.graphdef.Clusters {
 		cluster := &hier.Cluster{}
-		if clusterdef.Label != "" && !c.graphdef.RankDir.Sideways() {
-			// room for the label across the top, with padding beside it;
-			// sideways the label runs along the ranks, see labelSpan
-			// across the borders, which the box keeps half of
-			cluster.MinWidth = float32(c.graphdef.labelSpan(clusterdef.Label) + c.graphdef.EdgePadding)
-		}
 		for _, nodedef := range clusterdef.Nodes {
 			cluster.Members.Append(c.hnode(nodedef))
 		}

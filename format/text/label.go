@@ -12,11 +12,7 @@ import (
 // clusterLabel returns the label of a cluster on one line, as it is
 // drawn along the top of the frame
 func clusterLabel(cluster *layout.Cluster) string {
-	var texts []string
-	for _, line := range draw.Lines(draw.PlainLabel(cluster.Label)) {
-		texts = append(texts, line.Text)
-	}
-	return draw.StripStyle(strings.Join(texts, " "))
+	return draw.ClusterLabel(cluster.Label)
 }
 
 // clusterLabelWidth returns the columns from a cluster's left corner past

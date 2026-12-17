@@ -42,18 +42,23 @@ func TestClusterFitsLabel(t *testing.T) {
 	for _, splines := range []layout.Splines{"", layout.SplinesOrtho} {
 		graph := layout.NewDigraph()
 		graph.Splines = splines
+		graph.FontSize, graph.EdgePadding = 40, 1
+		const measured = 300.125
+		graph.MeasureText = func(line, _ string, _ Length) Length {
+			if line == "a" {
+				return 20
+			}
+			return measured
+		}
 		graph.Clusters = []*layout.Cluster{{ID: "c", Label: "Extremely long cluster label spanning many characters", Nodes: []*layout.Node{graph.Node("a")}}}
 		l, err := layout.Hierarchical(graph, layout.Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		label := graph.Clusters[0].Label
 		cluster := l.Cluster(graph.Clusters[0])
 		a := l.Node(graph.Node("a"))
 
-		// most characters are about half an em wide, spaces and narrow
-		// letters less
-		if width := cluster.BottomRight.X - cluster.TopLeft.X; width < Length(len(label))*l.Graph.FontSize*0.45 {
+		if width := cluster.Size().X; width < measured+2*graph.EdgePadding {
 			t.Errorf("cluster is %v wide, too narrow for its label", width)
 		}
 		if a.Left() < cluster.TopLeft.X || a.Right() > cluster.BottomRight.X {
@@ -266,5 +271,65 @@ func TestEdgesStayOutOfOtherClusters(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestClusterLabelStrip(t *testing.T) {
+	for _, dir := range []layout.RankDir{layout.TopToBottom, layout.BottomToTop, layout.LeftToRight, layout.RightToLeft} {
+		for _, no := range []bool{false, true} {
+			g := layout.NewGraph()
+			g.RankDir, g.Splines, g.NodePadding = dir, layout.SplinesOrtho, 4
+			g.Clusters = []*layout.Cluster{{Nodes: []*layout.Node{g.Node("a")}, Label: "one\ntwo\nthree"}}
+			l, err := layout.Hierarchical(g, layout.Options{NoCompact: no})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if gap := l.Nodes[0].Top() - l.Clusters[0].TopLeft.Y; gap < 3*g.LineHeight-0.001 {
+				t.Errorf("%s NoCompact=%v label strip %v", dir, no, gap)
+			}
+		}
+	}
+}
+func TestClusterMarkupWidth(t *testing.T) {
+	g := layout.NewGraph()
+	g.Splines = layout.SplinesOrtho
+	g.Clusters = []*layout.Cluster{{Nodes: []*layout.Node{g.Node("a")}, Label: "<<b><i><u>hi</u></i></b>>"}}
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if width := l.Clusters[0].Size().X; width > 100 {
+		t.Errorf("markup counted as text: %v", width)
+	}
+}
+func TestTextClusterMinWidth(t *testing.T) {
+	for _, label := range []string{"abcdefghijklmnoABCDEFGHIJKLMNO", "abcdefghijklmno\nABCDEFGHIJKLMNO"} {
+		g := layout.NewDigraph()
+		g.Clusters = []*layout.Cluster{{Nodes: []*layout.Node{g.Node("a")}, Label: label}, {Nodes: []*layout.Node{g.Node("b")}, Label: "second"}}
+		g.Edge("a", "c")
+		g.Edge("b", "c")
+		l, err := layout.Hierarchical(g, layout.Options{ForText: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkSiblingClusters(t, l)
+		if got, want := l.Clusters[0].Size().X, Length(len(label)+3)*l.Graph.FontSize*0.55; got < want-0.001 {
+			t.Errorf("%q frame %v, want at least %v", label, got, want)
+		}
+	}
+}
+
+func TestNestedClusterLabelStrip(t *testing.T) {
+	g := layout.NewGraph()
+	g.NodePadding, g.Splines = 4, layout.SplinesOrtho
+	o := &layout.Cluster{Label: "abc\ndef\nlong", Nodes: []*layout.Node{g.Node("a")}}
+	c := &layout.Cluster{Label: "inner", Nodes: o.Nodes, Parent: o}
+	g.Clusters = []*layout.Cluster{c, o}
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gap := l.Cluster(c).TopLeft.Y - l.Cluster(o).TopLeft.Y; gap < 3*g.LineHeight {
+		t.Errorf("inner frame intrudes on label: %v", gap)
 	}
 }

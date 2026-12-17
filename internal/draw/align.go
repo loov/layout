@@ -68,3 +68,12 @@ func (align Align) Offset(room, w float64) float64 {
 
 	return (room - w) / 2
 }
+
+// ClusterLabel returns the text that fits on one line of a terminal frame.
+func ClusterLabel(label string) string {
+	var texts []string
+	for _, line := range Lines(PlainLabel(label)) {
+		texts = append(texts, line.Text)
+	}
+	return StripStyle(strings.Join(texts, " "))
+}

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"math"
 	"slices"
-	"strings"
 
 	"github.com/loov/layout/internal/draw"
 )
@@ -82,9 +81,11 @@ func compact(l *Layout, grid compactGrid, free bool) {
 			continue
 		}
 		if !grid.text {
-			spanX[i] = int(math.Ceil(float64(l.Graph.labelSpan(cluster.Label) / grid.cell.X)))
+			size := l.Graph.ClusterLabelSize(cluster.Label)
+			spanX[i] = int(math.Ceil(float64((size.X + 2*l.Graph.EdgePadding) / grid.cell.X)))
+			spanY[i] = max(2, int(math.Ceil(float64(size.Y/grid.cell.Y))))
 		} else {
-			spanX[i] = draw.Columns(strings.ReplaceAll(draw.PlainLabel(cluster.Label), "\n", " ")) + 3
+			spanX[i] = draw.Columns(draw.ClusterLabel(cluster.Label)) + 3
 		}
 	}
 
@@ -177,13 +178,13 @@ func compact(l *Layout, grid compactGrid, free bool) {
 	onOutlines(l)
 }
 
-// defects counts what a jog must not add: crossings, edges through
-// nodes, overlaps of nodes, edges and labels, and humps and staircases
-type defects [7]int
+// defects counts what a jog must not add, including labels left
+// behind when their edge moves.
+type defects [8]int
 
 func defectsOf(l *Layout) defects {
 	d := Diagnose(l)
-	return defects{d.EdgeCrossings, d.EdgeThroughNode, d.NodeOverlaps, d.EdgeOverlaps, d.LabelOverlaps, d.JaggedEdges, d.WavyEdges}
+	return defects{d.EdgeCrossings, d.EdgeThroughNode, d.NodeOverlaps, d.EdgeOverlaps, d.LabelOverlaps, d.JaggedEdges, d.WavyEdges, d.FarLabels}
 }
 
 // worse reports whether d has more of any defect than base
@@ -1054,7 +1055,7 @@ func (p *compactPass) addClusters() {
 		p.objs = append(p.objs,
 			rigid{item: left, lo: x0, hi: x0, c0: c0, c1: c1, kind: borderKind},
 			rigid{item: p.newItem(), lo: x1, hi: x1, c0: c0, c1: c1, kind: borderKind})
-		if !p.flip && span[i] > 0 {
+		if p.grid.text && !p.flip && span[i] > 0 {
 			p.objs = append(p.objs, rigid{item: left, lo: x0 + 1, hi: x0 + span[i] - 1, c0: c0, c1: c0, kind: labelKind, index: -1})
 		}
 	}
@@ -1269,6 +1270,24 @@ func (p *compactPass) constraints() (cons []constraint) {
 		dist := b.lo - a.hi
 		cons = append(cons, constraint{varOf[a.item], varOf[b.item], min(span[i], dist) - dist, false})
 		mark(a.rows(), b.rows())
+		if p.flip && !grid.text {
+			// Keep both members and nested frames below the label strip.
+			below := func(i int, o rigid) {
+				top := objs[p.sides[i][0]]
+				gap := o.lo - top.hi
+				cons = append(cons, constraint{varOf[top.item], varOf[o.item], min(span[i], gap) - gap, false})
+				mark(top.rows(), o.rows())
+			}
+			cluster := p.l.Graph.Clusters[i]
+			if cluster.Label != "" {
+				for _, node := range cluster.Nodes {
+					below(i, objs[p.l.nodeIndex[node]])
+				}
+			}
+			if parent := cluster.Parent; parent != nil && parent.Label != "" {
+				below(p.l.clusterIndex[parent], a)
+			}
+		}
 	}
 
 	// an edge keeps its head past its tail, or level with it on one rank,
