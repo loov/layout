@@ -16,10 +16,13 @@ import (
 // SplinesLine is set, a fixed end facing away from the other node
 // takes a detour around its own node.
 //
+// Force stores all n*(n-1)/2 node pairs, including disconnected pairs.
+// At 10,000 nodes their 24-byte entries alone take about 1.2 GB.
+//
 // The graph is not modified. It fails when an edge refers to a node that
 // is not part of the graph.
 func Force(graph *Graph, opts ForceOptions) (*Layout, error) {
-	return runLayout(graph, opts.ForText, func(graph *Graph) *Layout {
+	return runLayout(graph, opts.ForText, func(graph *Graph) (*Layout, error) {
 		work := newWorkGraph(graph)
 		work.ForText = opts.ForText
 		force(work)
@@ -27,7 +30,7 @@ func Force(graph *Graph, opts ForceOptions) (*Layout, error) {
 		l := work.result()
 		l.placePorts(work)
 		l.finishWires()
-		return l
+		return l, nil
 	})
 }
 

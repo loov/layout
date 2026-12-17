@@ -62,9 +62,15 @@ func TestLayoutInputs(t *testing.T) {
 	for name, spoil := range map[string]func(*layout.Graph){
 		"duplicate node":    func(g *layout.Graph) { g.Nodes = append(g.Nodes, g.Nodes[0]) },
 		"duplicate cluster": func(g *layout.Graph) { c := &layout.Cluster{Nodes: g.Nodes}; g.Clusters = []*layout.Cluster{c, c} },
-		"large size":        func(g *layout.Graph) { g.Nodes[0].MinSize.X = 1e40 },
-		"large stub":        func(g *layout.Graph) { g.Nodes[0].Ports = []layout.Port{{Name: "p", Side: layout.East, Stub: 1e40}} },
-		"large padding":     func(g *layout.Graph) { g.RowPadding = 1e40 },
+		"integer size":      func(g *layout.Graph) { g.Nodes[0].MinSize.X = 3e9 },
+		"overflowing bounds": func(g *layout.Graph) {
+			g.Nodes[0].Pos = &layout.Vector{X: -1e308}
+			g.Nodes[1].Pos = &layout.Vector{X: 1e308}
+			g.Edges[0].Label = ""
+		},
+		"large size":    func(g *layout.Graph) { g.Nodes[0].MinSize.X = 1e40 },
+		"large stub":    func(g *layout.Graph) { g.Nodes[0].Ports = []layout.Port{{Name: "p", Side: layout.East, Stub: 1e40}} },
+		"large padding": func(g *layout.Graph) { g.RowPadding = 1e40 },
 		"measurement": func(g *layout.Graph) {
 			g.MeasureText = func(string, string, layout.Length) layout.Length { return layout.Length(math.NaN()) }
 		},
@@ -115,5 +121,32 @@ func TestClusterMembership(t *testing.T) {
 	x.Nodes = g.Nodes
 	if _, err := layout.Hierarchical(g, layout.Options{}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDerivedLimits(t *testing.T) {
+	g := layout.NewGraph()
+	a := g.Node("root")
+	prev := a
+	for i := range 50 {
+		n := layout.NewNode("")
+		g.AddNode(n)
+		e := layout.NewEdge(prev, n)
+		e.MinLen = layout.MaxMinLen
+		g.AddEdge(e)
+		if i > 0 {
+			g.AddEdge(layout.NewEdge(a, n))
+		}
+		prev = n
+	}
+	if _, err := layout.Hierarchical(g, layout.Options{}); err == nil {
+		t.Fatal("unbounded virtual chains")
+	}
+	g = layout.NewGraph()
+	for _, id := range []string{"a", "b", "c"} {
+		g.Edge("root", id).To.MinSize.X = 1e9
+	}
+	if _, err := layout.Hierarchical(g, layout.Options{}); err == nil {
+		t.Fatal("oversized rank")
 	}
 }

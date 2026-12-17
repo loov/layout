@@ -5,9 +5,9 @@ import (
 	"math"
 )
 
-// maxMinLen is the largest Edge.MinLen accepted; every rank an edge
+// MaxMinLen is the largest Edge.MinLen accepted; every rank an edge
 // spans costs a virtual node
-const maxMinLen = 1000
+const MaxMinLen = 1000
 
 // finite reports whether none of values is NaN or infinite
 func finite(values ...Length) bool {
@@ -19,10 +19,10 @@ func finite(values ...Length) bool {
 	return true
 }
 
-// Ranking stores lengths as float32.
+// Ranking converts float32 separations to signed 32-bit constraints.
 func fitsGeometry(values ...Length) bool {
 	for _, v := range values {
-		if !(v >= -math.MaxFloat32 && v <= math.MaxFloat32) {
+		if !(v > -math.MaxInt32 && v < math.MaxInt32) {
 			return false
 		}
 	}
@@ -68,8 +68,8 @@ func (graph *Graph) validate() error {
 			return fmt.Errorf("edge %v: node %q is not in the graph", edge, edge.To)
 		case !finite(Length(edge.Weight)) || !fitsGeometry(edge.FontSize, edge.LineWidth):
 			return fmt.Errorf("edge %v: weight, font size or line width is out of range", edge)
-		case edge.MinLen > maxMinLen:
-			return fmt.Errorf("edge %v: minimum length %d is over %d", edge, edge.MinLen, maxMinLen)
+		case edge.MinLen > MaxMinLen:
+			return fmt.Errorf("edge %v: minimum length %d is over %d", edge, edge.MinLen, MaxMinLen)
 		case edge.LabelPos != nil && !finite(edge.LabelPos.X, edge.LabelPos.Y):
 			return fmt.Errorf("edge %v: label position %v is not finite", edge, *edge.LabelPos)
 		}

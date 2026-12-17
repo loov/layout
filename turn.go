@@ -38,7 +38,7 @@ const (
 // theirs, which follows how
 // schematics are drawn rather than the score. It returns the orientations
 // of the layout that scores best, nil when no node may turn.
-func turnNodes(graph *Graph, opts Options) map[*Node]Orientation {
+func turnNodes(graph *Graph, opts Options) (map[*Node]Orientation, error) {
 	var turnable []*Node
 	for _, node := range graph.Nodes {
 		if len(node.Turns.Orientations()) > 1 {
@@ -46,21 +46,26 @@ func turnNodes(graph *Graph, opts Options) map[*Node]Orientation {
 		}
 	}
 	if len(turnable) == 0 || pinned(graph) {
-		return nil
+		return nil, nil
 	}
 
 	var best *Layout
 	bestScore := math.MaxInt
 	var bestOrient map[*Node]Orientation
-	try := func(o map[*Node]Orientation) *Layout {
-		l := layoutTurned(graph, opts, o, turnPass{})
+	try := func(o map[*Node]Orientation) (*Layout, error) {
+		l, err := layoutTurned(graph, opts, o, turnPass{})
+		if err != nil {
+			return nil, err
+		}
 		if score := Diagnose(l).Score(); score < bestScore {
 			best, bestScore, bestOrient = l, score, o
 		}
-		return l
+		return l, nil
 	}
-
-	l := layoutTurned(graph, opts, nil, turnPass{free: true})
+	l, err := layoutTurned(graph, opts, nil, turnPass{free: true})
+	if err != nil {
+		return nil, err
+	}
 	var orient map[*Node]Orientation
 	var hanging map[*Node]bool
 	for range turnRounds {
@@ -69,7 +74,10 @@ func turnNodes(graph *Graph, opts Options) map[*Node]Orientation {
 			break
 		}
 		orient, hanging = next, hangs
-		l = try(orient)
+		l, err = try(orient)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	neighbors := turnNeighbors(graph, hanging)
@@ -91,13 +99,18 @@ func turnNodes(graph *Graph, opts Options) map[*Node]Orientation {
 				trial := maps.Clone(bestOrient)
 				trial[node] = o
 				before := best
-				l := try(trial)
+				l, err := try(trial)
+				if err != nil {
+					return nil, err
+				}
 				if len(neighbors[node]) > 0 {
 					next, _ := pickTurns(l, neighbors[node])
 					follow := maps.Clone(trial)
 					maps.Copy(follow, next)
 					if !maps.Equal(follow, trial) {
-						try(follow)
+						if _, err := try(follow); err != nil {
+							return nil, err
+						}
 					}
 				}
 				improved = improved || best != before
@@ -107,7 +120,7 @@ func turnNodes(graph *Graph, opts Options) map[*Node]Orientation {
 			break
 		}
 	}
-	return bestOrient
+	return bestOrient, nil
 }
 
 // turnNeighbors returns for each node that may turn the others on its

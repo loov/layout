@@ -657,3 +657,22 @@ func (graph *Graph) bounds(x []float32, layer Nodes, i int, left, right float32)
 	}
 	return left, right
 }
+
+// FitsPositions checks the width constraints before positionGraph
+// narrows separations and margins to int32.
+func (graph *Graph) FitsPositions() bool {
+	for _, layer := range graph.ByRank {
+		if len(layer) == 0 {
+			continue
+		}
+		first, last := layer[0], layer[len(layer)-1]
+		width := math.Ceil(float64(graph.margin(first, 0)+first.Anchor)) + math.Ceil(float64(graph.margin(last, 1)-last.Anchor))
+		for i := 1; i < len(layer); i++ {
+			width += float64(graph.sep(layer[i-1], layer[i]))
+		}
+		if !(width >= 0 && width < math.MaxInt32) {
+			return false
+		}
+	}
+	return true
+}

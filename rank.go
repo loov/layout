@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/loov/layout/internal/hier"
@@ -140,7 +141,7 @@ func (c *hierComponent) hangBefore() {
 
 // rank removes cycles, assigns nodes to ranks and adds virtual nodes
 // along the edges that cross ranks
-func (c *hierComponent) rank() {
+func (c *hierComponent) rank() error {
 	// parts that hang rank before a node, see hangBefore, by edges that
 	// cost nothing and go after ranking
 	c.hangs = slices.DeleteFunc(c.hangs, func(h [2]*hier.Node) bool {
@@ -187,6 +188,18 @@ func (c *hierComponent) rank() {
 
 	c.unmergeReversed()
 
+	// Every intervening rank costs a node on each separate route.
+	// Count after doubling for labels and splitting reversed routes.
+	const maxVirtuals = 1_000_000
+	remaining := maxVirtuals
+	for _, src := range c.graph.Nodes {
+		for _, dst := range src.Out {
+			remaining -= max(0, dst.Rank-src.Rank-1)
+			if remaining < 0 {
+				return fmt.Errorf("component needs more than %d virtual nodes", maxVirtuals)
+			}
+		}
+	}
 	// create virtual nodes
 	hier.AddVirtuals(c.graph)
 	hier.TraceEdges(c.graph)
@@ -215,6 +228,7 @@ func (c *hierComponent) rank() {
 			c.graph.SetWeight(prev, e.To, float32(w))
 		}
 	}
+	return nil
 }
 
 // routeCount counts distinct routes in both directions.

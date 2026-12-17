@@ -23,16 +23,19 @@ const pointRadius = 3 * Point
 // The graph is not modified. It fails when an edge refers to a node that
 // is not part of the graph.
 func Hierarchical(graph *Graph, opts Options) (*Layout, error) {
-	return runLayout(graph, opts.ForText, func(g *Graph) *Layout {
+	return runLayout(graph, opts.ForText, func(g *Graph) (*Layout, error) {
 		// Pick turns before lifting runs, which can move the parts.
-		orient := turnNodes(g, opts)
+		orient, err := turnNodes(g, opts)
+		if err != nil {
+			return nil, err
+		}
 		return layoutTurned(g, opts, orient, turnPass{lift: true})
 	})
 }
 
 // runLayout omits redundant connections while laying out the graph,
 // then restores the caller's edge indices.
-func runLayout(graph *Graph, forText bool, layout func(*Graph) *Layout) (*Layout, error) {
+func runLayout(graph *Graph, forText bool, layout func(*Graph) (*Layout, error)) (*Layout, error) {
 	if err := graph.validate(); err != nil {
 		return nil, err
 	}
@@ -51,7 +54,10 @@ func runLayout(graph *Graph, forText bool, layout func(*Graph) *Layout) (*Layout
 		}
 		trimmed = &g
 	}
-	l := layout(trimmed)
+	l, err := layout(trimmed)
+	if err != nil {
+		return nil, err
+	}
 	if measureErr != nil {
 		return nil, measureErr
 	}
@@ -60,6 +66,17 @@ func runLayout(graph *Graph, forText bool, layout func(*Graph) *Layout) (*Layout
 	}
 	if omitted != nil {
 		l.restoreEdges(graph, omitted)
+	}
+	lo, hi := l.Extent()
+	if !finite(lo.X, lo.Y, hi.X-lo.X, hi.Y-lo.Y) {
+		return nil, fmt.Errorf("drawing bounds out of range")
+	}
+	for _, edge := range l.Edges {
+		for _, p := range edge.Path {
+			if !finite(p.X, p.Y) {
+				return nil, fmt.Errorf("edge path out of range")
+			}
+		}
 	}
 	return l, nil
 }
@@ -75,11 +92,13 @@ type turnPass struct {
 
 // layoutTurned lays out a validated graph with its nodes turned as orient
 // says, see Node.Turns.
-func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, pass turnPass) *Layout {
+func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, pass turnPass) (*Layout, error) {
 	work := newWorkGraph(graph)
 	work.ForText = opts.ForText
 	work.turn(orient, pass.free)
-	hierarchical(work, opts)
+	if err := hierarchical(work, opts); err != nil {
+		return nil, err
+	}
 	work.placeEndLabels()
 	l := work.result()
 	if !opts.NoCompact && work.Splines == SplinesOrtho && !work.Pinned {
@@ -88,6 +107,11 @@ func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, pass
 			grid = textGrid(l.Graph)
 		}
 		free := opts.Ranks.free(graph)
+		lo, hi := l.Extent()
+		// Leave room for differences of grid coordinates in the int32 solver.
+		if !fitsGeometry(2*(hi.X-lo.X)/grid.cell.X, 2*(hi.Y-lo.Y)/grid.cell.Y) {
+			return nil, fmt.Errorf("drawing exceeds compaction grid")
+		}
 		compact(l, grid, free)
 		if !work.ForText {
 			straightenJogs(l, free)
@@ -100,7 +124,7 @@ func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, pass
 	}
 	finishPorts(l, work)
 	l.finishWires()
-	return l
+	return l, nil
 }
 
 // Options tunes the hierarchical layout. The zero value gives the defaults.
@@ -211,7 +235,7 @@ func compassInRankFrame(port Compass, dir RankDir) Compass {
 }
 
 // hierarchical lays out the working copy of a validated graph.
-func hierarchical(graphdef *lgraph, opts Options) {
+func hierarchical(graphdef *lgraph, opts Options) error {
 	if opts.OrderIterations <= 0 {
 		opts.OrderIterations = hier.DefaultOrderIterations
 	}
@@ -221,7 +245,7 @@ func hierarchical(graphdef *lgraph, opts Options) {
 	graphdef.assignDefaults()
 	if graphdef.Pinned {
 		layoutPinned(graphdef)
-		return
+		return nil
 	}
 	graphdef.reserveStubs(opts.NoCompact || !opts.Ranks.free(graphdef.def))
 	graphdef.resolveFields()
@@ -289,7 +313,9 @@ func hierarchical(graphdef *lgraph, opts Options) {
 	graphdef.merged = map[*ledge][2]int{}
 	left := Length(0)
 	for _, component := range components(graphdef, edges) {
-		hierarchicalComponent(component, opts)
+		if err := hierarchicalComponent(component, opts); err != nil {
+			return err
+		}
 		_, size := component.Bounds()
 		shift := Vector{X: left}
 		for _, node := range component.Nodes {
@@ -308,6 +334,7 @@ func hierarchical(graphdef *lgraph, opts Options) {
 		}
 		left += size.X + 2*graphdef.NodePadding
 	}
+	return nil
 }
 
 // components splits the graph into connected components, each a Graph
@@ -447,10 +474,12 @@ type hierComponent struct {
 
 // hierarchicalComponent lays out one connected graph top to bottom,
 // placing it to the right of whatever the previous components occupy.
-func hierarchicalComponent(graphdef *lgraph, opts Options) {
+func hierarchicalComponent(graphdef *lgraph, opts Options) error {
 	c := newHierComponent(graphdef, opts)
 	c.build()
-	c.rank()
+	if err := c.rank(); err != nil {
+		return err
+	}
 	c.addClusters()
 	c.fieldPorts()
 	c.order()
@@ -459,12 +488,15 @@ func hierarchicalComponent(graphdef *lgraph, opts Options) {
 	c.reserveFlatLabels()
 	c.sizeNodes()
 	c.reserveClusterLabels()
-	c.position()
+	if err := c.position(); err != nil {
+		return err
+	}
 	if graphdef.ForText && graphdef.Splines == SplinesOrtho && c.align == hier.Balanced {
 		c.route()
 		straightenNodes(c.graph, graphdef, c.route)
 	}
 	c.finish()
+	return nil
 }
 
 // newHierComponent returns the state for laying out graphdef, with the

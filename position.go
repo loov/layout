@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"fmt"
 	"math"
 
 	"github.com/loov/layout/internal/hier"
@@ -337,7 +338,7 @@ func (c *hierComponent) reserveClusterLabels() {
 }
 
 // position positions the nodes in their ranks
-func (c *hierComponent) position() {
+func (c *hierComponent) position() error {
 	c.align = map[Align]hier.Align{AlignBalanced: hier.Balanced, AlignLeft: hier.Left, AlignRight: hier.Right}[c.opts.Align]
 	if c.pack && !c.graphdef.MergeEdges {
 		// see the slots of packed ends in orthoEdges; merged ends share one
@@ -361,11 +362,15 @@ func (c *hierComponent) position() {
 		c.reserveSides()
 	}
 	c.graph.Ortho, c.graph.CenterFans = c.graphdef.Splines == SplinesOrtho, c.graphdef.MergeEdges
+	if !c.graph.FitsPositions() {
+		return fmt.Errorf("rank too wide for positioning")
+	}
 	hier.Position(c.graph, c.align)
 	c.clearClusterLabels()
 	if c.graphdef.Splines != SplinesOrtho && !c.graphdef.ForText {
 		c.steepenRanks()
 	}
+	return nil
 }
 
 // reserveSides keeps nodes with ends at ports on the sides along the rank

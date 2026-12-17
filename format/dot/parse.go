@@ -2,7 +2,7 @@
 // writes laid out graphs back as dot.
 //
 // The parser reads these attributes; everything else is ignored without
-// an error.
+// an error. The parser clamps minlen to layout.MaxMinLen.
 //
 //   - graph: rankdir, splines (polyline, line, ortho), nodesep, ranksep,
 //     bb
@@ -892,10 +892,6 @@ func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlin
 	}
 }
 
-// maxMinLen bounds minlen, since every rank an edge spans adds virtual
-// nodes to a hierarchical layout
-const maxMinLen = 1000
-
 // applyEdgeAttrs applies all attributes of an edge of the graph named
 // graphID, defaults first. Explicit arrowhead and arrowtail win over the
 // arrows dir implies, wherever they appear.
@@ -910,7 +906,7 @@ func applyEdgeAttrs(graphID string, edge *layout.Edge, attrs []*ast.Attr) {
 		case "minlen":
 			// minlen=0, meaning "same rank", is not supported; use rank=same
 			if n, err := strconv.Atoi(attr.Val); err == nil && n > 0 {
-				edge.MinLen = min(n, maxMinLen)
+				edge.MinLen = min(n, layout.MaxMinLen)
 			}
 		case "style":
 			edge.Invisible = hasStyle(attr.Val, "invis")
