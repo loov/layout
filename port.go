@@ -143,16 +143,81 @@ func finishPorts(l *Layout, work *lgraph) {
 		if len(at.Path) < 2 {
 			continue
 		}
-		if p, ok := l.Node(edge.From).port(edge.FromField); ok {
-			at.Path = attach(at.Path, p.Pos, p.Side)
+		if len(edge.From.Ports) == 0 && len(edge.To.Ports) == 0 {
+			continue
 		}
-		if p, ok := l.Node(edge.To).port(edge.ToField); ok {
-			at.Path = slices.Clone(at.Path)
-			slices.Reverse(at.Path)
-			at.Path = attach(at.Path, p.Pos, p.Side)
-			slices.Reverse(at.Path)
+		path := at.Path
+		last := len(path) - 1
+		a := l.Node(edge.From).bodyPort(edge.FromField, edge.FromPort, path[0])
+		b := l.Node(edge.To).bodyPort(edge.ToField, edge.ToPort, path[last])
+		if len(path) == 2 {
+			// Moving one end of a straight run must leave the other
+			// end at its own port, even for offsets within one cell.
+			if l.Graph.Splines == SplinesOrtho && diagonal(a.Pos, b.Pos) {
+				across := horizontal(path[0], path[1])
+				// Free ends can follow a pin by the rounding error.
+				if across && (a.Pos.Y-b.Pos.Y).Abs() < Point {
+					if work.Edges[e].freeStart() {
+						a.Pos.Y = b.Pos.Y
+					}
+					if work.Edges[e].freeEnd() {
+						b.Pos.Y = a.Pos.Y
+					}
+				} else if !across && (a.Pos.X-b.Pos.X).Abs() < Point {
+					if work.Edges[e].freeStart() {
+						a.Pos.X = b.Pos.X
+					}
+					if work.Edges[e].freeEnd() {
+						b.Pos.X = a.Pos.X
+					}
+				}
+				at.Path = portJog(a.Pos, b.Pos, across)
+			} else {
+				at.Path = Path{a.Pos, b.Pos}
+			}
+			continue
 		}
+		if len(path) == 3 && edge.From == edge.To && a.Side == b.Side && a.Pos != b.Pos {
+			// The grid merged the two stems into one reversing run.
+			mid := path[1]
+			path = Path{path[0], mid, mid, path[2]}
+		}
+		path = attach(path, a.Pos, a.Side)
+		if path[len(path)-1] != b.Pos {
+			path = path.reversed()
+			path = attach(path, b.Pos, b.Side)
+			slices.Reverse(path)
+		}
+		at.Path = path
 	}
+}
+
+// bodyPort returns the endpoint after removing the space for stubs.
+// A free end keeps its place along the original side where possible.
+func (box NodeBox) bodyPort(field string, side Compass, p Vector) PortBox {
+	if len(box.Ports) == 0 {
+		return PortBox{Pos: p}
+	}
+	if port, ok := box.port(field); ok {
+		return port
+	}
+	if side != CompassAuto {
+		side = box.Orientation.Turn(side)
+		return PortBox{Side: fieldSide(side), Pos: box.CompassPoint(side)}
+	}
+	q := Vector{min(max(p.X, box.Left()), box.Right()), min(max(p.Y, box.Top()), box.Bottom())}
+	return PortBox{Side: boxSide(box.node(), q), Pos: q}
+}
+
+func portJog(a, b Vector, across bool) Path {
+	if !diagonal(a, b) {
+		return Path{a, b}
+	}
+	mid := midpoint(a, b)
+	if across {
+		return Path{a, {mid.X, a.Y}, {mid.X, b.Y}, b}
+	}
+	return Path{a, {a.X, mid.Y}, {b.X, mid.Y}, b}
 }
 
 // port returns where the port of the node is by name.
@@ -179,7 +244,7 @@ func attach(path Path, p Vector, side Compass) Path {
 	if across {
 		off = q.Y - p.Y
 	}
-	level := off.Abs() < snap
+	level := off.Abs() < snap || across && p.X == q.X || !across && p.Y == q.Y
 	out := across && path[1].Y == q.Y || !across && path[1].X == q.X
 	switch {
 	case level && out:
@@ -191,7 +256,7 @@ func attach(path Path, p Vector, side Compass) Path {
 		}
 		path[0] = p
 		return path
-	case level:
+	case !diagonal(p, q):
 		return append(Path{p}, path...)
 	case across:
 		return append(Path{p, {q.X, p.Y}}, path...)

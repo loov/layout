@@ -126,3 +126,75 @@ func TestPorts(t *testing.T) {
 		}
 	}
 }
+
+func TestClosePorts(t *testing.T) {
+	for _, to := range []string{"a", "b"} {
+		g := NewGraph()
+		g.Shape, g.Splines = Box, SplinesOrtho
+		e := g.Edge("a", to)
+		e.FromField, e.ToField = "p", "q"
+		side := South
+		if to == "a" {
+			side = North
+		}
+		for _, n := range g.Nodes {
+			n.MinSize, n.FixedSize = Vector{100, 100}, true
+			n.Ports = []Port{{Name: "p", Side: side, Offset: 10.45}, {Name: "q", Side: North, Offset: 10.6}}
+		}
+		l, err := Hierarchical(g, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := l.Edge(e).Path
+		if len(p) < 4 || p[0] != l.Node(e.From).Ports[0].Pos || p[len(p)-1] != l.Node(e.To).Ports[1].Pos || p.Length() < 10 {
+			t.Errorf("%v lost its ends or extent %v", e, p)
+		}
+		for a, b := range p.Segments() {
+			if diagonal(a, b) {
+				t.Errorf("diagonal in %v", p)
+			}
+		}
+	}
+}
+
+func TestCornerPortLoop(t *testing.T) {
+	g := NewGraph()
+	g.Shape, g.Splines = Box, SplinesOrtho
+	e := g.Edge("a", "a")
+	n := e.From
+	n.MinSize, n.FixedSize = Vector{100, 100}, true
+	n.Ports = []Port{{Name: "p", Side: East}, {Name: "q", Side: North, Offset: 100}}
+	e.FromField, e.ToField = "p", "q"
+	l, err := Hierarchical(g, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := l.Edge(e).Path
+	if len(p) < 4 || p[1].X <= p[0].X || p[len(p)-2].Y >= p[len(p)-1].Y {
+		t.Errorf("loop missed the corner approaches %v", p)
+	}
+}
+
+func TestStubEndpoints(t *testing.T) {
+	for _, to := range []string{"a", "b"} {
+		for _, side := range []Compass{North, East, CompassAuto} {
+			g := NewGraph()
+			g.Shape, g.Splines = Box, SplinesOrtho
+			e := g.Edge("a", to)
+			e.FromField, e.ToPort = "p", side
+			for _, n := range g.Nodes {
+				n.MinSize, n.FixedSize = Vector{100, 100}, true
+				n.Ports = []Port{{Name: "p", Side: East, Offset: 10, Stub: 20}}
+			}
+			l, err := Hierarchical(g, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, b := l.Edge(e).Path, l.Node(e.To)
+			end := p[len(p)-1]
+			if side != CompassAuto && end != b.CompassPoint(side) || end.Sub(b.Boundary(end)).Len() > 0.01 {
+				t.Errorf("%v %v ends off body at %v", to, side, p)
+			}
+		}
+	}
+}

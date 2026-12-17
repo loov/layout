@@ -82,7 +82,7 @@ func (graph *lgraph) loopPath(edge *ledge, width, height Length, k, n int) Path 
 	}
 
 	a, b := outward(from, edge.FromPort), outward(to, edge.ToPort)
-	if from == to {
+	if from == to && a == b {
 		// both ends on one port: split the loop sideways
 		d := a.Sub(from)
 		side := Vector{X: -d.Y / 2, Y: d.X / 2}
