@@ -111,3 +111,13 @@ func TestConflictingFiles(t *testing.T) {
 		}
 	}
 }
+func TestGraphNameBeforeIndex(t *testing.T) {
+	input := filepath.Join(t.TempDir(), "in.dot")
+	if err := os.WriteFile(input, []byte(`digraph "1" {first} digraph second {second}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := glay(t, "-g", "1", "-t", "graphml", input)
+	if err != nil || !strings.Contains(string(out), `id="first"`) {
+		t.Fatalf("wrong graph: %v %.120s", err, out)
+	}
+}

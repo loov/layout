@@ -7,6 +7,7 @@
 // The input format is detected from the file extension when -s is not set;
 // input "-" or no input reads stdin (dot unless -s is set). Files with
 // several graphs need -g to pick one by name or index.
+// GraphML exports the graph without computing drawing coordinates.
 package main
 
 import (
@@ -106,7 +107,7 @@ func run() (err error) {
 	case "txt", "text":
 		write = func(w io.Writer, l *layout.Layout) error { return text.WriteOptions(w, l, textOpts) }
 	case "graphml":
-		write = func(w io.Writer, l *layout.Layout) error { return graphml.Write(w, l.Graph) }
+		// GraphML uses the input graph directly.
 	case "ans", "ansi":
 		write = func(w io.Writer, l *layout.Layout) error { return text.WriteColor(w, l, textOpts) }
 	default:
@@ -184,7 +185,11 @@ func run() (err error) {
 	if *pick != "" {
 		graph = nil
 		for i, g := range graphs {
-			if g.ID == *pick || fmt.Sprint(i) == *pick {
+			if g.ID == *pick {
+				graph = g
+				break
+			}
+			if fmt.Sprint(i) == *pick {
 				graph = g
 			}
 		}
@@ -198,6 +203,12 @@ func run() (err error) {
 	opts, err := layoutOptions(outFormat)
 	if err != nil {
 		return err
+	}
+	if outFormat == "graphml" {
+		if *algorithm != "hierarchical" && *algorithm != "force" {
+			return fmt.Errorf("unknown algorithm %q", *algorithm)
+		}
+		return output.Write(destination, func(w io.Writer) error { return graphml.Write(w, graph) })
 	}
 	var result *layout.Layout
 	switch *algorithm {
