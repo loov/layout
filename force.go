@@ -51,6 +51,8 @@ func force(graph *lgraph) {
 		return
 	}
 
+	graph.reserveStubs()
+
 	// ideal edge length: the largest node plus padding
 	k := 0.0
 	for _, node := range graph.Nodes {
@@ -72,6 +74,7 @@ func force(graph *lgraph) {
 	descendStress(pos, pairs, shortest, longest, rng)
 	pushApart(graph, pos)
 	squeezeOutliers(pos, k)
+	separateBoxes(graph, pos)
 
 	// shift so that the drawing starts at the padding
 	minX, minY := math.Inf(1), math.Inf(1)
@@ -83,6 +86,12 @@ func force(graph *lgraph) {
 		node.Center = Vector{
 			X: Length(pos[i][0]-minX) + graph.NodePadding,
 			Y: Length(pos[i][1]-minY) + graph.RowPadding,
+		}
+		// Route against the actual body after placing its stub envelope.
+		if !node.body.IsZero() {
+			node.Center = node.Center.Add(node.shift)
+			node.Radius = node.body
+			node.body, node.shift = Vector{}, Vector{}
 		}
 	}
 
@@ -245,6 +254,26 @@ func pushApart(graph *lgraph, pos [][2]float64) {
 		}
 		if !moved {
 			break
+		}
+	}
+}
+
+// separateBoxes resolves remaining overlaps when the relaxation runs
+// out of iterations. Moving only the later box keeps earlier pairs apart.
+func separateBoxes(graph *lgraph, pos [][2]float64) {
+	order := make([]int, len(pos))
+	for i := range order {
+		order[i] = i
+	}
+	left := func(i int) float64 { return pos[i][0] - float64(graph.Nodes[i].Radius.X) }
+	slices.SortStableFunc(order, func(i, j int) int { return cmp.Compare(left(i), left(j)) })
+	for k, i := range order {
+		a := graph.Nodes[i].Radius
+		for _, j := range order[:k] {
+			b := graph.Nodes[j].Radius
+			if math.Abs(pos[i][1]-pos[j][1]) < float64(a.Y+b.Y) && pos[i][0]-pos[j][0] < float64(a.X+b.X) {
+				pos[i][0] = pos[j][0] + float64(a.X+b.X+graph.NodePadding)
+			}
 		}
 	}
 }

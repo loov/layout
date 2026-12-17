@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"math"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/loov/layout"
@@ -196,5 +197,34 @@ func TestForceWire(t *testing.T) {
 	}
 	if len(l.Wires) != 1 || layout.Diagnose(l).EdgeLength == 0 || bytes.Count(out.Bytes(), []byte("<path class='edge")) != 1 {
 		t.Fatalf("want one visible wire, got %v\n%s", l.Wires, &out)
+	}
+}
+
+func TestForceClearance(t *testing.T) {
+	for _, n := range []int{2, 400} {
+		g := layout.NewGraph()
+		for i := range n {
+			node := g.Node(strconv.Itoa(i))
+			node.Shape = layout.Box
+			node.MinSize = layout.Vector{100, 100}
+			node.FixedSize = true
+		}
+		if n == 2 {
+			g.Nodes[0].Ports = []layout.Port{{Name: "p", Side: layout.North, Offset: 50, Stub: 200}}
+		}
+		l, err := layout.Force(g, layout.ForceOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := layout.Diagnose(l); d.NodeOverlaps != 0 {
+			t.Errorf("%v", d.Details)
+		}
+		if n == 2 {
+			a, b := l.Nodes[0], l.Nodes[1]
+			p := a.Ports[0].Pos
+			if a.Size != g.Nodes[0].MinSize || p.Y != a.Top() || p.X > b.Left() && p.X < b.Right() && p.Y > b.Top() && p.Y-200 < b.Bottom() {
+				t.Errorf("stub blocked: %v %v", a, b)
+			}
+		}
 	}
 }
