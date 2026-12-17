@@ -134,7 +134,7 @@ func (c *hierComponent) reserveLanes() {
 	}
 	shared := map[end]int{}
 	c.laneCount = make(map[*hier.Edge]int, len(c.graphdef.Edges))
-	for _, edge := range c.graphdef.Edges {
+	for _, edge := range uniqueEdges(c.graphdef.Edges) {
 		if edge.loop() {
 			continue
 		}

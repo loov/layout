@@ -9,6 +9,7 @@ import (
 // edge the other way, so that it can leave and enter at its own ends.
 func TestReversedEdgeRunsOnItsOwnChain(t *testing.T) {
 	def := NewDigraph()
+	def.EdgePadding = 6
 	def.Edge("a", "b").Label = "down"
 	def.Edge("b", "a").Label = "up"
 	c := newHierComponent(newWorkGraph(def), Options{})
@@ -22,6 +23,28 @@ func TestReversedEdgeRunsOnItsOwnChain(t *testing.T) {
 	c.reserveLanes()
 	if c.laneCount[down] != 1 || c.laneCount[up] != 1 {
 		t.Errorf("separate routes should each reserve one lane, got %v", c.laneCount)
+	}
+	a, b := down.Chain[0], up.Chain[0]
+	x, y := a.Radius.X, b.Radius.X
+	c.widenParallel()
+	if a.Radius.X != x || b.Radius.X != y {
+		t.Error("one lane should leave both chain widths unchanged")
+	}
+}
+
+func TestRepeatedFlatLane(t *testing.T) {
+	g := NewDigraph()
+	e := g.Edge("a", "b")
+	g.AddEdge(e)
+	g.SameRank = [][]*Node{g.Nodes}
+	l, err := Hierarchical(g, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range l.Edges {
+		if p.Path[0].Y != l.Nodes[0].Center.Y {
+			t.Fatalf("repeated edge shifted off center %v", p.Path)
+		}
 	}
 }
 
