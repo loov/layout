@@ -113,7 +113,7 @@ func (l *Layout) Node(node *Node) NodeBox {
 	return l.Nodes[find(l.nodeIndex, l.Graph.Nodes, node, func() string { return "node " + node.String() })]
 }
 
-// Edge returns the path of an edge of the graph.
+// Edge returns the path of the first occurrence of edge.
 func (l *Layout) Edge(edge *Edge) EdgePath {
 	return l.Edges[find(l.edgeIndex, l.Graph.Edges, edge, func() string { return "edge " + edge.String() })]
 }
@@ -138,11 +138,11 @@ func find[T comparable](index map[T]int, items []T, item T, name func() string) 
 	panic("layout: " + name() + " is not in the graph")
 }
 
-// indexOf maps each item to its position; a repeated item maps to the last
+// indexOf maps each item to its position; a repeated item maps to the first
 func indexOf[T comparable](items []T) map[T]int {
 	index := make(map[T]int, len(items))
-	for i, item := range items {
-		index[item] = i
+	for i := len(items) - 1; i >= 0; i-- {
+		index[items[i]] = i
 	}
 	return index
 }

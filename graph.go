@@ -184,7 +184,9 @@ func (graph *Graph) AddNode(node *Node) bool {
 	return true
 }
 
-// AddEdge adds an edge without checking for duplicates.
+// AddEdge appends an edge. Repeat a pointer to refer to the same route
+// twice. Use distinct definitions for parallel edges. See Edge.Net for
+// redundant connections.
 func (graph *Graph) AddEdge(edge *Edge) {
 	graph.Edges = append(graph.Edges, edge)
 }

@@ -40,3 +40,25 @@ func TestIndependentGraphSlices(t *testing.T) {
 		t.Fatal("input shares index")
 	}
 }
+
+func TestRepeatedDefinition(t *testing.T) {
+	g := NewGraph()
+	e := g.Edge("a", "b")
+	e.From.Pos = &Vector{}
+	e.To.Pos = &Vector{X: 100}
+	e.Pos = Path{{X: 16}, {X: 84}}
+	g.Node("c").Pos = &Vector{X: 50}
+	g.AddEdge(e)
+	for _, net := range []string{"", "wire"} {
+		e.Net = net
+		for _, solve := range []func() (*Layout, error){func() (*Layout, error) { return Hierarchical(g, Options{}) }, func() (*Layout, error) { return Force(g, ForceOptions{}) }} {
+			l, err := solve()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(l.Edge(e).Path) != 2 || (len(l.Edges[1].Path) == 0) != (net != "") || Diagnose(l).EdgeThroughNode != 1 {
+				t.Errorf("%q %v %v", net, l.Edges, Diagnose(l))
+			}
+		}
+	}
+}

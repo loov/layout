@@ -369,47 +369,57 @@ func onSegment(p, a, b Vector) bool {
 	return p.X >= min(a.X, b.X) && p.X <= max(a.X, b.X) && p.Y >= min(a.Y, b.Y) && p.Y <= max(a.Y, b.Y) && p.Sub(a).Cross(b.Sub(a)) == 0
 }
 
-// withoutNetLoops returns the graph without the edges of nets, see
-// Edge.Net, between ports that the edges of nets before them already
-// join, and which edges those are, nil when there are none, see
-// portSets.
-func withoutNetLoops(graph *Graph) (*Graph, map[int]bool) {
+// drawingEdges lays out each definition once. A net also leaves out
+// connections between ports already joined by a path.
+func drawingEdges(graph *Graph) (*Graph, map[int]int) {
 	sets := portSets{}
-	var loops map[int]bool
-	for i, edge := range graph.Edges {
-		if !netEdge(edge) || sets.join(edge) {
+	first := make(map[*Edge]int, len(graph.Edges))
+	var omitted map[int]int
+	for i, e := range graph.Edges {
+		j, seen := first[e]
+		if !seen {
+			first[e] = i
+		}
+		if netEdge(e) {
+			if sets.join(e) {
+				continue
+			}
+			j = -1
+		} else if !seen {
 			continue
 		}
-		if loops == nil {
-			loops = map[int]bool{}
+		if omitted == nil {
+			omitted = map[int]int{}
 		}
-		loops[i] = true
+		omitted[i] = j
 	}
-	if loops == nil {
+	if omitted == nil {
 		return graph, nil
 	}
-	trimmed := *graph
-	trimmed.Edges = nil
-	for i, edge := range graph.Edges {
-		if !loops[i] {
-			trimmed.Edges = append(trimmed.Edges, edge)
+	g := *graph
+	g.Edges = make([]*Edge, 0, len(graph.Edges)-len(omitted))
+	for i, e := range graph.Edges {
+		if _, skip := omitted[i]; !skip {
+			g.Edges = append(g.Edges, e)
 		}
 	}
-	return &trimmed, loops
+	return &g, omitted
 }
 
-// restoreEdges gives the layout of the graph without the edges of loops,
-// see withoutNetLoops, the edges of graph, those of loops with no path
-func (l *Layout) restoreEdges(graph *Graph, loops map[int]bool) {
+// restoreEdges keeps a slot for each occurrence. Only redundant net
+// connections have empty paths.
+func (l *Layout) restoreEdges(graph *Graph, omitted map[int]int) {
 	paths := l.Edges
-	l.Edges = nil
+	l.Edges = make([]EdgePath, len(graph.Edges))
 	for i := range graph.Edges {
-		if loops[i] {
-			l.Edges = append(l.Edges, EdgePath{})
+		if j, skip := omitted[i]; skip {
+			if j >= 0 {
+				l.Edges[i] = l.Edges[j]
+				l.Edges[i].Path = slices.Clone(l.Edges[j].Path)
+			}
 			continue
 		}
-		l.Edges = append(l.Edges, paths[0])
-		paths = paths[1:]
+		l.Edges[i], paths = paths[0], paths[1:]
 	}
 	l.Graph.Edges = slices.Clone(graph.Edges)
 	l.edgeIndex = indexOf(graph.Edges)

@@ -140,8 +140,7 @@ type lcluster struct {
 // rect returns the cluster's box
 func (cluster *lcluster) rect() rect { return rect{cluster.TopLeft, cluster.BottomRight} }
 
-// newWorkGraph copies a validated graph for layout. An edge listed
-// more than once gets a single working copy.
+// newWorkGraph copies a validated graph for layout.
 func newWorkGraph(def *Graph) *lgraph {
 	g := &lgraph{Graph: *def, def: def}
 	g.Graph.NodeByID = nil
@@ -176,23 +175,19 @@ func newWorkGraph(def *Graph) *lgraph {
 
 	g.Nodes = group(def.Nodes)
 
-	edges := make(map[*Edge]*ledge, len(def.Edges))
 	for _, e := range def.Edges {
-		w := edges[e]
-		if w == nil {
-			w = &ledge{Edge: *e, def: e, From: node(e.From), To: node(e.To), Path: slices.Clone(e.Pos)}
-			// an end at a port goes on its side, see Port
-			if p, ok := e.From.port(e.FromField); ok {
-				w.FromPort = p.Side
-			}
-			if p, ok := e.To.port(e.ToField); ok {
-				w.ToPort = p.Side
-			}
-			if e.LabelPos != nil {
-				w.LabelPos = *e.LabelPos
-			}
-			edges[e] = w
+		w := &ledge{Edge: *e, def: e, From: node(e.From), To: node(e.To), Path: slices.Clone(e.Pos)}
+		// an end at a port goes on its side, see Port
+		if p, ok := e.From.port(e.FromField); ok {
+			w.FromPort = p.Side
 		}
+		if p, ok := e.To.port(e.ToField); ok {
+			w.ToPort = p.Side
+		}
+		if e.LabelPos != nil {
+			w.LabelPos = *e.LabelPos
+		}
+
 		g.Edges = append(g.Edges, w)
 	}
 
@@ -299,6 +294,11 @@ func (l *Layout) work() *lgraph {
 
 	for i, e := range g.Edges {
 		path := l.Edges[i]
+		if first, ok := l.edgeIndex[e.def]; ok && first != i {
+			// A repeated definition contributes to the drawing only once.
+			e.Path = nil
+			continue
+		}
 		e.Path = path.Path
 		e.LabelPos = path.LabelCenter
 		e.LabelRadius = path.LabelSize.Scale(0.5)

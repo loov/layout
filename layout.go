@@ -31,12 +31,12 @@ func Hierarchical(graph *Graph, opts Options) (*Layout, error) {
 }
 
 // runLayout omits redundant connections while laying out the graph,
-// then restores the caller's edge indices with empty paths for them.
+// then restores the caller's edge indices.
 func runLayout(graph *Graph, forText bool, layout func(*Graph) *Layout) (*Layout, error) {
 	if err := graph.validate(); err != nil {
 		return nil, err
 	}
-	trimmed, loops := withoutNetLoops(graph)
+	trimmed, omitted := drawingEdges(graph)
 	var measureErr error
 	if graph.MeasureText != nil && !forText {
 		// A bad measurement must not enter the rank or force calculations.
@@ -58,8 +58,8 @@ func runLayout(graph *Graph, forText bool, layout func(*Graph) *Layout) (*Layout
 	if !forText {
 		l.Graph.MeasureText = graph.MeasureText
 	}
-	if loops != nil {
-		l.restoreEdges(graph, loops)
+	if omitted != nil {
+		l.restoreEdges(graph, omitted)
 	}
 	return l, nil
 }
@@ -225,8 +225,7 @@ func hierarchical(graphdef *lgraph, opts Options) {
 	graphdef.reserveStubs()
 	graphdef.resolveFields()
 
-	// edges are updated in place below, an edge listed twice only once
-	edges := uniqueEdges(graphdef.Edges)
+	edges := graphdef.Edges
 
 	// Compass directions are physical directions, of the nodes as they
 	// are turned, so map them into the rank frame the layout works in.
@@ -308,16 +307,6 @@ func hierarchical(graphdef *lgraph, opts Options) {
 		}
 		left += size.X + 2*graphdef.NodePadding
 	}
-}
-
-// uniqueEdges returns edges without repeats of the same edge
-func uniqueEdges(edges []*ledge) []*ledge {
-	seen := make(map[*ledge]bool, len(edges))
-	return slices.DeleteFunc(slices.Clone(edges), func(edge *ledge) bool {
-		repeat := seen[edge]
-		seen[edge] = true
-		return repeat
-	})
 }
 
 // components splits the graph into connected components, each a Graph
