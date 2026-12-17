@@ -60,3 +60,19 @@ func TestPinned(t *testing.T) {
 		}
 	}
 }
+
+func TestPinnedLabelAtOrigin(t *testing.T) {
+	g := layout.NewDigraph()
+	e := g.Edge("a", "b")
+	e.From.Pos, e.To.Pos = &layout.Vector{100, 100}, &layout.Vector{300, 100}
+	e.Label, e.LabelPos = "origin", &layout.Vector{}
+	for name, run := range algorithms {
+		l, err := run(g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := l.Edge(e); p.LabelCenter != *e.LabelPos {
+			t.Errorf("%s moved label to %v", name, p.LabelCenter)
+		}
+	}
+}

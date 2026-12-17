@@ -11,7 +11,7 @@ func layoutPinned(graph *lgraph) {
 	loops := countLoops(graph.Edges)
 	given := map[*ledge]bool{} // label positions that stay
 	for _, edge := range graph.Edges {
-		given[edge] = !edge.LabelPos.IsZero()
+		given[edge] = graph.Pinned && edge.def.LabelPos != nil
 	}
 	defer nudgeLabels(graph.Edges, graph.Nodes, graph.Clusters, graph.EdgePadding, graph.CornerRadius(), given)
 	pairs := newPairs(graph)
@@ -36,7 +36,7 @@ func layoutPinned(graph *lgraph) {
 				edge.Path = []Vector{from, to}
 			}
 		}
-		if edge.Label != "" && edge.LabelPos.IsZero() {
+		if edge.Label != "" && !given[edge] {
 			edge.LabelPos = edge.Path.middle().Add(Vector{edge.LabelRadius.X + graph.EdgePadding, 0})
 		}
 	}
