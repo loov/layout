@@ -30,8 +30,8 @@ func OrderRanksChains(graph *Graph) (moves int) {
 		}
 	}
 
-	// crossings between the ranks around the chain
-	crossings := func(chain Nodes) float32 { return graph.layerCrossings(graph.ranksAround(chain)) }
+	// include flat edges that the shifted chain would pass between
+	crossings := func(chain Nodes) float32 { return graph.rangeCrossings(graph.ranksAround(chain)) }
 
 	// swap exchanges every chain node with its neighbor dir away
 	swap := func(chain Nodes, dir int) {

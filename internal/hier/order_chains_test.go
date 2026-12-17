@@ -37,4 +37,14 @@ func TestOrderRanksChains(t *testing.T) {
 	if !slices.Equal(graph.ByRank[1], Nodes{v1, a1}) || !slices.Equal(graph.ByRank[2], Nodes{v2, a2, w}) {
 		t.Errorf("order = %v %v, want the chain left of a1 and a2", graph.ByRank[1], graph.ByRank[2])
 	}
+	// Moving left would now save one crossing but span two more nodes.
+	x1, x2 := graph.AddNode(), graph.AddNode()
+	x1.Rank, x2.Rank = 1, 2
+	graph.ByRank[1] = Nodes{x1, a1, v1}
+	graph.ByRank[2] = Nodes{x2, a2, v2, w}
+	graph.Flat = [][2]*Node{{x1, a1}, {x2, a2}}
+	OrderRanksChains(graph)
+	if got := graph.TotalCrossings(); got != 1 {
+		t.Errorf("with flat edges got %v crossings, want 1", got)
+	}
 }
