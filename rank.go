@@ -26,6 +26,13 @@ func (c *hierComponent) build() {
 	seen := map[ends]int{} // the parallel edge of the first with those ends
 	added := map[[2]hier.ID]int{}
 	c.added = added
+	// Crossing costs multiply edge weights. Scale unusually large weights
+	// together so that even the square of their sum fits in float32.
+	scale := 1.0
+	for _, edge := range c.graphdef.Edges {
+		scale = max(scale, edge.Weight/(1e18/float64(len(c.graphdef.Edges))))
+	}
+	weights := map[[2]hier.ID]float64{}
 	drawn := map[[2]hier.ID]bool{}
 	for _, edge := range c.graphdef.Edges {
 		from, to := c.hends(edge)
@@ -40,10 +47,9 @@ func (c *hierComponent) build() {
 			delete(c.graph.Unseen, pair)
 		}
 		if added[pair] == 0 {
-			c.graph.AddWeightedEdge(from, to, float32(edge.Weight))
-		} else {
-			c.graph.SetWeight(from, to, c.graph.Weight(from, to)+float32(edge.Weight))
+			c.graph.AddEdge(from, to)
 		}
+		weights[pair] += edge.Weight / scale
 		c.graph.SetMinLen(from, to, max(int32(edge.MinLen), c.graph.MinLen(from, to)))
 
 		k := ends{edge.From, edge.To, edge.FromField, edge.ToField, edge.FromPort, edge.ToPort}
@@ -52,6 +58,10 @@ func (c *hierComponent) build() {
 			added[pair]++
 		}
 		c.parallel[edge] = seen[k]
+	}
+
+	for pair, w := range weights {
+		c.graph.SetWeight(c.graph.Nodes[pair[0]], c.graph.Nodes[pair[1]], float32(w))
 	}
 
 	// edges whose ends are pinned to the sides facing back up the ranks

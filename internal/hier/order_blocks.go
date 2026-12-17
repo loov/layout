@@ -145,6 +145,9 @@ func (m *blockMover) move(block Nodes) bool {
 				m.cands[i] = append(m.cands[i], p)
 			}
 		}
+		if len(m.cands[i]) == 0 {
+			return false // no comparable costs after an overflow
+		}
 	}
 
 	m.best[0] = m.best[0][:0]
