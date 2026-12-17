@@ -349,3 +349,19 @@ func TestWriteNamedPorts(t *testing.T) {
 		t.Errorf("got %q:%q to %q, ports %v", got.FromField, got.FromPort, got.ToField, got.To.Ports)
 	}
 }
+
+func TestSuppressedEdgeLabel(t *testing.T) {
+	g := layout.NewGraph()
+	e := g.Edge("a", "b")
+	e.Net = "n"
+	copy := *e
+	copy.Label, copy.HeadLabel, copy.TailLabel = "l", "h", "t"
+	g.AddEdge(&copy)
+	var out bytes.Buffer
+	if err := Write(&out, layoutOf(t, g)); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "lp=") || strings.Count(out.String(), `net="n"`) != 2 {
+		t.Fatal(&out)
+	}
+}

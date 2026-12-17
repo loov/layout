@@ -162,13 +162,25 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 			attrs = append(attrs, "arrowtail="+quote(string(tail)))
 		}
 		if edge.Label != "" {
-			attrs = append(attrs, "label="+labelID(edge.Label), "lp="+quote(pt(at.LabelCenter)))
+			attrs = append(attrs, "label="+labelID(edge.Label))
+			if len(at.Path) >= 2 {
+				attrs = append(attrs, "lp="+quote(pt(at.LabelCenter)))
+			}
 		}
 		if edge.HeadLabel != "" {
-			attrs = append(attrs, "headlabel="+labelID(edge.HeadLabel), "head_lp="+quote(pt(at.HeadLabelCenter)))
+			attrs = append(attrs, "headlabel="+labelID(edge.HeadLabel))
+			if len(at.Path) >= 2 {
+				attrs = append(attrs, "head_lp="+quote(pt(at.HeadLabelCenter)))
+			}
 		}
 		if edge.TailLabel != "" {
-			attrs = append(attrs, "taillabel="+labelID(edge.TailLabel), "tail_lp="+quote(pt(at.TailLabelCenter)))
+			attrs = append(attrs, "taillabel="+labelID(edge.TailLabel))
+			if len(at.Path) >= 2 {
+				attrs = append(attrs, "tail_lp="+quote(pt(at.TailLabelCenter)))
+			}
+		}
+		if edge.Net != "" {
+			attrs = append(attrs, "net="+quote(edge.Net))
 		}
 		if edge.Weight != 1 {
 			attrs = append(attrs, "weight="+strconv.FormatFloat(edge.Weight, 'g', -1, 64))

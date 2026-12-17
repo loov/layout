@@ -138,3 +138,24 @@ func TestDrawnLabelsAndIDs(t *testing.T) {
 		t.Fatalf("bad export %+v", out)
 	}
 }
+
+func TestMarkersAndOmittedEdge(t *testing.T) {
+	g := layout.NewDigraph()
+	e := g.Edge("a", "b")
+	e.Net = "x"
+	e.ArrowHead, e.ArrowTail = layout.ArrowNone, layout.ArrowDot
+	copy := *e
+	copy.Label, copy.HeadLabel, copy.TailLabel = "l", "h", "t"
+	g.AddEdge(&copy)
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := Convert(l)
+	if out.Edges[0].ArrowHead != "none" || out.Edges[0].ArrowTail != "dot" {
+		t.Fatal(out.Edges)
+	}
+	if got := out.Edges[1]; len(got.Path) > 0 || got.LabelPos != nil || got.HeadLabelPos != nil || got.TailLabelPos != nil {
+		t.Fatalf("suppressed edge has a position %+v", got)
+	}
+}

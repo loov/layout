@@ -79,13 +79,17 @@ type Edge struct {
 	// FromPort and ToPort are the fields or ports the ends are at, see
 	// layout.Edge.FromField, and Net the net the edge is part of, see
 	// layout.Edge.Net
-	FromPort string       `json:"fromPort,omitempty"`
-	ToPort   string       `json:"toPort,omitempty"`
-	Net      string       `json:"net,omitempty"`
-	Directed bool         `json:"directed"`
-	Label    string       `json:"label,omitempty"`
-	Path     [][2]float64 `json:"path"`
-	LabelPos *[2]float64  `json:"labelPos,omitempty"`
+	FromPort string `json:"fromPort,omitempty"`
+	ToPort   string `json:"toPort,omitempty"`
+	Net      string `json:"net,omitempty"`
+	Directed bool   `json:"directed"`
+	// ArrowHead and ArrowTail name the markers at the two ends.
+	// An empty value draws no marker.
+	ArrowHead string       `json:"arrowHead,omitempty"`
+	ArrowTail string       `json:"arrowTail,omitempty"`
+	Label     string       `json:"label,omitempty"`
+	Path      [][2]float64 `json:"path"`
+	LabelPos  *[2]float64  `json:"labelPos,omitempty"`
 	// HeadLabel and TailLabel are drawn beside the ends, at HeadLabelPos
 	// and TailLabelPos, see layout.Edge.HeadLabel
 	HeadLabel    string      `json:"headLabel,omitempty"`
@@ -144,20 +148,25 @@ func Convert(l *layout.Layout) Graph {
 	for i, edge := range graph.Edges {
 		at := l.Edges[i]
 		e := Edge{From: id(edge.From), To: id(edge.To), Directed: edge.Directed, Label: export.Label(edge.Label), Path: [][2]float64{}, Invisible: edge.Invisible,
+			ArrowHead: string(edge.HeadMarker()), ArrowTail: string(edge.ArrowTail),
 			FromPort: edge.FromField, ToPort: edge.ToField, Net: edge.Net}
 		for _, p := range at.Path {
 			e.Path = append(e.Path, [2]float64{float64(p.X), float64(p.Y)})
 		}
-		if edge.Label != "" {
+		if len(at.Path) >= 2 && edge.Label != "" {
 			e.LabelPos = &[2]float64{float64(at.LabelCenter.X), float64(at.LabelCenter.Y)}
 		}
 		if edge.HeadLabel != "" {
 			e.HeadLabel = export.Label(edge.HeadLabel)
-			e.HeadLabelPos = &[2]float64{float64(at.HeadLabelCenter.X), float64(at.HeadLabelCenter.Y)}
+			if len(at.Path) >= 2 {
+				e.HeadLabelPos = &[2]float64{float64(at.HeadLabelCenter.X), float64(at.HeadLabelCenter.Y)}
+			}
 		}
 		if edge.TailLabel != "" {
 			e.TailLabel = export.Label(edge.TailLabel)
-			e.TailLabelPos = &[2]float64{float64(at.TailLabelCenter.X), float64(at.TailLabelCenter.Y)}
+			if len(at.Path) >= 2 {
+				e.TailLabelPos = &[2]float64{float64(at.TailLabelCenter.X), float64(at.TailLabelCenter.Y)}
+			}
 		}
 		out.Edges = append(out.Edges, e)
 	}

@@ -51,6 +51,7 @@ func ExampleWrite() {
 	//       "from": "a",
 	//       "to": "b",
 	//       "directed": true,
+	//       "arrowHead": "normal",
 	//       "path": [
 	//         [
 	//           32,
