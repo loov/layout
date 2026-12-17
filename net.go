@@ -411,6 +411,6 @@ func (l *Layout) restoreEdges(graph *Graph, loops map[int]bool) {
 		l.Edges = append(l.Edges, paths[0])
 		paths = paths[1:]
 	}
-	l.Graph.Edges = graph.Edges
+	l.Graph.Edges = slices.Clone(graph.Edges)
 	l.edgeIndex = indexOf(graph.Edges)
 }

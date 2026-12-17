@@ -49,7 +49,8 @@ type Graph struct {
 
 	// NodeByID indexes Nodes by ID. Node and AddNode keep the two in
 	// sync; a node appended to Nodes directly is missing from NodeByID,
-	// and Node then creates a second node with the same ID.
+	// and Node then creates a second node with the same ID. Call Reindex
+	// after editing Nodes or node IDs directly.
 	NodeByID map[string]*Node
 	Nodes    []*Node
 	Edges    []*Edge
@@ -134,11 +135,14 @@ func (graph *Graph) findEdge(from, to *Node) *Edge {
 		graph.index = idx
 	}
 	for _, e := range graph.Edges[idx.count:] {
+		idx.count++
+		if e == nil {
+			continue
+		}
 		pair := [2]*Node{e.From, e.To}
 		if idx.first[pair] == nil {
 			idx.first[pair] = e
 		}
-		idx.count++
 	}
 	return idx.first[[2]*Node{from, to}]
 }
@@ -146,6 +150,19 @@ func (graph *Graph) findEdge(from, to *Node) *Edge {
 // ResetEdgeIndex discards the lookup built by Edge. Call it when
 // editing existing entries of Edges or changing From or To directly.
 func (graph *Graph) ResetEdgeIndex() { graph.index = nil }
+
+// Reindex rebuilds node lookup and clears cached edge lookups after
+// bulk edits. The first node with a given nonempty ID wins. Nil entries
+// are skipped here and rejected by layout.
+func (graph *Graph) Reindex() {
+	graph.ResetEdgeIndex()
+	graph.NodeByID = make(map[string]*Node, len(graph.Nodes))
+	for _, n := range graph.Nodes {
+		if n != nil && n.ID != "" && graph.NodeByID[n.ID] == nil {
+			graph.NodeByID[n.ID] = n
+		}
+	}
+}
 
 // AddNode adds a new node to Nodes and NodeByID; a node without an ID
 // is only added to Nodes.

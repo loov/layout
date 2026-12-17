@@ -6,7 +6,8 @@ type Layout struct {
 	// Graph is a copy of the laid out graph with its defaults filled in,
 	// such as FontSize and the paddings, and with the settings
 	// Options.ForText changes. Its Nodes, Edges and Clusters are the
-	// caller's own.
+	// caller's own definitions in independent slices. Keep those definitions
+	// and the order in Layout.Graph unchanged while using the drawing.
 	Graph *Graph
 
 	Nodes    []NodeBox

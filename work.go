@@ -235,14 +235,17 @@ func pinned(graph *Graph) bool {
 func (graph *lgraph) result() *Layout {
 	settings := graph.Graph
 	def := graph.def
-	settings.NodeByID = def.NodeByID
-	settings.Nodes = def.Nodes
-	settings.Edges = def.Edges
-	settings.Clusters = def.Clusters
-	settings.SameRank = def.SameRank
-	settings.MinRank = def.MinRank
-	settings.MaxRank = def.MaxRank
+	settings.Nodes = slices.Clone(def.Nodes)
+	settings.Edges = slices.Clone(def.Edges)
+	settings.Clusters = slices.Clone(def.Clusters)
+	settings.SameRank = slices.Clone(def.SameRank)
+	settings.MinRank = slices.Clone(def.MinRank)
+	settings.MaxRank = slices.Clone(def.MaxRank)
 
+	for i, group := range settings.SameRank {
+		settings.SameRank[i] = slices.Clone(group)
+	}
+	settings.Reindex()
 	l := &Layout{
 		Graph:        &settings,
 		nodeIndex:    indexOf(def.Nodes),
