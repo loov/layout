@@ -79,9 +79,6 @@ func (c *canvas) drawCluster(i int) {
 	c.frame(x0, y0, x1, y1)
 }
 
-// peripheryGap matches the layout's distance between a node's outlines
-const peripheryGap = 4 * layout.Point
-
 // nodeBox returns the cells of the box of a node, which holds its label
 // with a space on either side; a dot takes one cell
 func (c *canvas) nodeBox(node *layout.Node) cellBox {
@@ -93,7 +90,7 @@ func (c *canvas) nodeBox(node *layout.Node) cellBox {
 
 	// a double outline takes the cells of a single one, so the room the
 	// layout reserves for extra outlines stays outside the box
-	inset := layout.Length(max(node.Peripheries-1, 0)) * peripheryGap
+	inset := layout.Length(max(node.Peripheries-1, 0)) * draw.PeripheryGap
 	x0, y0 := c.col(box.Left()+inset), c.row(box.Top()+inset)
 	x1, y1 := c.col(box.Right()-inset), c.row(box.Bottom()-inset)
 	label := draw.PlainLabel(box.Label)

@@ -69,7 +69,10 @@ func sides(corners []Vector, side func(nx, ny, h float64)) {
 // Splines selects how edge paths are drawn.
 type Splines string
 
-// Spline styles; the zero value draws rounded polylines.
+// Spline styles for hierarchical routing. The zero value draws rounded
+// polylines. Force and pinned layouts join missing paths directly, even
+// for SplinesOrtho, with detours around fixed ends. Pinned paths supplied
+// by the caller keep their points.
 const (
 	SplinesRounded  Splines = ""
 	SplinesPolyline Splines = "polyline" // straight segments through the path points

@@ -463,7 +463,7 @@ func (svg *writer) writeNode(graph *layout.Graph, node *layout.Node, box layout.
 
 	// extra peripheries are inset outlines without fill
 	for i := 1; i < node.Peripheries; i++ {
-		inset := layout.Length(i) * peripheryGap
+		inset := layout.Length(i) * draw.PeripheryGap
 		svg.writeShape(box, radius.Add(layout.Vector{X: -inset, Y: -inset}))
 		svg.write(" fill='none'")
 		svg.write(" stroke='%v'", dkcolor(node.LineColor))
@@ -483,9 +483,6 @@ func (svg *writer) writeNode(graph *layout.Graph, node *layout.Node, box layout.
 		svg.writeLabel(graph, box.Label, box.Center, radius, box.FontSize, node.FontName, node.FontColor)
 	}
 }
-
-// peripheryGap matches layout.peripheryGap
-const peripheryGap = 4 * layout.Point
 
 // writeShape opens the node's shape element with the given half size and
 // returns the tag name; attributes can follow.

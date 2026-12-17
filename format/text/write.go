@@ -18,7 +18,8 @@ import (
 )
 
 // Write draws the layout as text. One character cell is
-// l.Graph.FontSize*0.55 wide and l.Graph.LineHeight tall.
+// l.Graph.FontSize*0.55 wide and l.Graph.LineHeight tall. The text
+// writers reject grids larger than 4,194,304 cells before tidying.
 func Write(w io.Writer, l *layout.Layout) error { return write(w, l, Options{}, false) }
 
 // WriteOptions draws the layout like Write, without colors, with the
@@ -35,7 +36,7 @@ func WriteColor(w io.Writer, l *layout.Layout, opts Options) error {
 	return write(w, l, opts, true)
 }
 
-// errTooLarge reports a graph with more than cells can tell apart
+// errTooLarge reports a drawing that exceeds the canvas or ID limits.
 var errTooLarge = errors.New("text: graph too large to draw")
 
 // write draws the graph, with colors when color is set
@@ -44,6 +45,9 @@ func write(w io.Writer, l *layout.Layout, opts Options, color bool) error {
 		return errTooLarge
 	}
 	c, g := drawn(l, opts.NoLegacyGlyphs)
+	if c == nil {
+		return errTooLarge
+	}
 	g = crop(g)
 	if opts.Background == nil {
 		opts.Background = l.Graph.Background
@@ -88,6 +92,9 @@ func drawn(l *layout.Layout, safe bool) (*canvas, grid) {
 	var g grid
 	for _, spread := range []bool{true, false} {
 		d := drawGraph(l, spread, safe)
+		if d == nil {
+			return nil, nil
+		}
 		if c == nil || better(d.rows, g) {
 			c = d
 			g = d.rows
@@ -156,6 +163,9 @@ func better(a, b grid) bool {
 func drawGraph(l *layout.Layout, spread, safe bool) *canvas {
 	graph := l.Graph
 	c := newCanvas(l, safe)
+	if c == nil {
+		return nil
+	}
 	c.spread = spread
 	for i, cluster := range graph.Clusters {
 		if !cluster.Invisible {

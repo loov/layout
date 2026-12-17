@@ -626,3 +626,27 @@ func TestPortLoopMarkers(t *testing.T) {
 		}
 	}
 }
+
+func TestCanvasExtent(t *testing.T) {
+	g := layout.NewGraph()
+	g.Node("a").Pos = &layout.Vector{X: 1e10, Y: 1e10}
+	render := func() error {
+		l, err := layout.Hierarchical(g, layout.Options{ForText: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b bytes.Buffer
+		err = Write(&b, l)
+		if err == nil && !strings.Contains(b.String(), "a") {
+			t.Fatal("missing node")
+		}
+		return err
+	}
+	if err := render(); err != nil {
+		t.Fatal(err)
+	}
+	g.Node("b").Pos = &layout.Vector{}
+	if err := render(); err != errTooLarge {
+		t.Fatal(err)
+	}
+}

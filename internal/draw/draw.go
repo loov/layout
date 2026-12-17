@@ -9,6 +9,12 @@ import (
 	"unicode"
 )
 
+// CellWidth is the width of a terminal cell in ems.
+const CellWidth = 0.55
+
+// PeripheryGap is the distance between successive node outlines in points.
+const PeripheryGap = 4
+
 // Point is a position in the plane.
 type Point struct{ X, Y float64 }
 

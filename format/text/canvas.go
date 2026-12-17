@@ -2,6 +2,7 @@ package text
 
 import (
 	"iter"
+	"math"
 	"math/bits"
 	"unicode"
 
@@ -74,7 +75,7 @@ func newCanvas(l *layout.Layout, safe bool) *canvas {
 	graph := l.Graph
 	c := &canvas{
 		l: l, safe: safe,
-		cellW: graph.FontSize * 0.55, cellH: graph.LineHeight,
+		cellW: graph.FontSize * draw.CellWidth, cellH: graph.LineHeight,
 		boxes: map[*layout.Node]cellBox{}, ended: map[point]bool{}, pointed: map[*layout.Node]bool{},
 		palette: []uint32{0}, colors: map[uint32]colorID{0: 0},
 	}
@@ -87,8 +88,24 @@ func newCanvas(l *layout.Layout, safe bool) *canvas {
 
 	// the drawing can reach before the origin, with labels nudged there
 	// or pinned and force layouts; keep the usual margin otherwise
-	var bottomRight layout.Vector
-	c.origin, bottomRight = l.Extent()
+
+	lo, bottomRight := l.Bounds()
+	// Skip empty leading cells before allocating the dense grid. Keep
+	// the fractional position of the drawing relative to the cell grid.
+	origin := func(v, step layout.Length) layout.Length {
+		if v <= 0 {
+			return v
+		}
+		if v < 1024*step {
+			return 0
+		}
+		return max(0, layout.Length(math.Floor(float64(v/step)))-2) * step
+	}
+	c.origin = layout.Vector{X: origin(lo.X, c.cellW), Y: origin(lo.Y, c.cellH)}
+	const maxCells = 4 << 20
+	if !((bottomRight.X-c.origin.X)/c.cellW < maxCells && (bottomRight.Y-c.origin.Y)/c.cellH < maxCells) {
+		return nil
+	}
 	c.w, c.h = c.col(bottomRight.X)+2, c.row(bottomRight.Y)+2
 	for i := range graph.Edges {
 		label, x, _ := c.edgeLabel(i)
@@ -116,6 +133,9 @@ func newCanvas(l *layout.Layout, safe bool) *canvas {
 	}
 	for i := range graph.Clusters {
 		fit(c.clusterBox(i))
+	}
+	if c.w <= 0 || c.h <= 0 || c.w > maxCells/c.h {
+		return nil
 	}
 	c.reset(c.w, c.h)
 	return c

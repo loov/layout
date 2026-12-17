@@ -142,7 +142,7 @@ func (graph *lgraph) reserveRecord(node *lnode, cellW Length) {
 
 // cellWidth returns the width of a character cell of format/text, which
 // draws a cell FontSize*0.55 wide
-func (graph *lgraph) cellWidth() Length { return graph.FontSize * 0.55 }
+func (graph *lgraph) cellWidth() Length { return graph.FontSize * draw.CellWidth }
 
 // cell returns a character cell of format/text in the frame where ranks
 // run down: X along the ranks, a column or a line sideways, and Y across

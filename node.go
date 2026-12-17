@@ -31,7 +31,8 @@ type Node struct {
 	FillColor Color
 	// MinSize is the minimum width and height; the label can grow the
 	// node unless FixedSize is set
-	MinSize   Vector
+	MinSize Vector
+	// FixedSize keeps the requested size except for cell allocation in ForText.
 	FixedSize bool
 	// Image is a URL drawn inside the node
 	Image string

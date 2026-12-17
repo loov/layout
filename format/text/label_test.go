@@ -173,7 +173,7 @@ func TestFitsLayout(t *testing.T) {
 				}
 				for i, node := range graph.Nodes {
 					box := l.Nodes[i]
-					inset := layout.Length(max(node.Peripheries-1, 0)) * peripheryGap
+					inset := layout.Length(max(node.Peripheries-1, 0)) * draw.PeripheryGap
 					want := cellBox{point{c.col(box.Left() + inset), c.row(box.Top() + inset)}, point{c.col(box.Right() - inset), c.row(box.Bottom() - inset)}}
 					if got := c.boxes[node]; got.Max.X > want.Max.X || got.Max.Y > want.Max.Y {
 						t.Errorf("%v %v %d: %q drawn at %v, laid out at %v", dir, shape, peripheries, node.Label, got, want)

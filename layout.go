@@ -10,9 +10,6 @@ import (
 
 const epsilon = 1e-6
 
-// peripheryGap is the distance between a node's extra outlines
-const peripheryGap = 4 * Point
-
 // pointRadius is the default radius of a PointShape node
 const pointRadius = 3 * Point
 
@@ -144,7 +141,9 @@ type Options struct {
 	// ForText lays the graph out for format/text: ortho splines, rows
 	// between ranks for the horizontal runs and arrowheads, and nodes
 	// sized in character cells, compacted as Compact does unless the
-	// layout is pinned. Layout.Graph has the changed settings.
+	// layout is pinned. Fixed sizes are minimum allocations here. A
+	// label, loop or record can need more cells. Layout.Graph has the
+	// changed settings.
 	ForText bool
 	// NoCompact leaves the room in the layout. Otherwise, with ortho
 	// splines, which ForText uses, the layout is compacted after routing:
@@ -153,8 +152,8 @@ type Options struct {
 	// the nodes of a rank stay in line. Edges keep their crossings and
 	// nodes their order. Other splines are not compacted: sloped segments
 	// would have to stay rigid and compact little. For ForText it moves
-	// objects by whole character cells; format/text draws a layout as it
-	// is, so one left uncompacted keeps all its room.
+	// objects by whole character cells. NoCompact affects these layout
+	// coordinates only. The text writer still tidies the rendered cells.
 	NoCompact bool
 	// Ranks picks whether compaction keeps the nodes of a rank in line,
 	// see Ranks constants. It needs compaction, see NoCompact.
@@ -586,7 +585,7 @@ func (c *hierComponent) labelRow(cluster *lcluster) Length {
 }
 
 // outlines returns the room the extra outlines of a node take
-func outlines(node *lnode) Length { return Length(max(node.Peripheries-1, 0)) * peripheryGap }
+func outlines(node *lnode) Length { return Length(max(node.Peripheries-1, 0)) * draw.PeripheryGap }
 
 // endSpacing is the least distance between the ends of edges along a
 // node's side, see spreadEnds

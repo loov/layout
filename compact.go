@@ -40,7 +40,7 @@ type compactGrid struct {
 // cells, with a blank cell between objects, and lines
 // in neighboring cells.
 func textGrid(graph *Graph) compactGrid {
-	return compactGrid{cell: Vector{X: graph.FontSize * 0.55, Y: graph.LineHeight}, space: 2, lineSpace: 1, trackSpace: 1, text: true}
+	return compactGrid{cell: Vector{X: graph.FontSize * draw.CellWidth, Y: graph.LineHeight}, space: 2, lineSpace: 1, trackSpace: 1, text: true}
 }
 
 // pointGrid returns the grid for other layouts: finer than the strokes,
