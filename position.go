@@ -64,10 +64,10 @@ func (c *hierComponent) reserveEnds() {
 				port = East // see loopPath
 			}
 			group := c.graphdef.merged[edge][i]
-			switch port {
-			case North, NorthEast, NorthWest:
+			switch fieldSide(port) {
+			case North:
 				count(ends, end.node, false, group)
-			case South, SouthEast, SouthWest:
+			case South:
 				count(ends, end.node, true, group)
 			case West:
 				count(flat, end.node, false, group)
@@ -381,17 +381,17 @@ func (c *hierComponent) reserveSides() {
 			}
 			id := c.nodes[end.node]
 			e := ends[id]
-			switch end.port {
+			switch fieldSide(end.port) {
 			case West:
 				e[0]++
 			case East:
 				e[1]++
-			case North, NorthEast, NorthWest:
+			case North:
 				if end.ahead > 0 {
 					e[0]++
 					e[1]++
 				}
-			case South, SouthEast, SouthWest:
+			case South:
 				if end.ahead < 0 {
 					e[0]++
 					e[1]++
