@@ -26,19 +26,11 @@ const (
 	hangBelow = 0.5
 )
 
-// turnNodes lays out a graph with nodes that may turn, see Node.Turns, in
-// the orientations that lead the ports to the other ends with the fewest
-// crossings and bends: from a layout with their ports free, it turns
-// every node so that its ports face where their other ends are, see
-// pickTurns, lays the graph out again, and repeats from there while the
-// orientations change. Facing where the other ends are now misses how
-// the ranks would follow a turned node, so then every node tries its
-// other orientations, and keeps one where Diagnose scores the layout
-// better, in sweeps while that helps; nodes that hang from a port keep
-// theirs, which follows how
-// schematics are drawn rather than the score. It returns the orientations
-// of the layout that scores best, nil when no node may turn.
-func turnNodes(graph *Graph, opts Options) (map[*Node]Orientation, error) {
+// turnNodes starts with free ports, then turns each part to face its
+// neighbors. Once the orientations settle, try each allowed turn and
+// let its neighbors follow. Score the finished drawings, breaking ties
+// by wire length. Hanging parts keep the direction chosen by pickTurns.
+func turnNodes(graph *Graph, opts Options) (*Layout, error) {
 	var turnable []*Node
 	for _, node := range graph.Nodes {
 		if len(node.Turns.Orientations()) > 1 {
@@ -46,23 +38,23 @@ func turnNodes(graph *Graph, opts Options) (map[*Node]Orientation, error) {
 		}
 	}
 	if len(turnable) == 0 || pinned(graph) {
-		return nil, nil
+		return layoutTurned(graph, opts, nil, false)
 	}
 
 	var best *Layout
 	bestScore := math.MaxInt
 	var bestOrient map[*Node]Orientation
 	try := func(o map[*Node]Orientation) (*Layout, error) {
-		l, err := layoutTurned(graph, opts, o, turnPass{})
+		l, err := layoutTurned(graph, opts, o, false)
 		if err != nil {
 			return nil, err
 		}
-		if score := Diagnose(l).Score(); score < bestScore {
+		if score := trial(l).Score(); best == nil || score < bestScore || score == bestScore && l.wireLength() < best.wireLength() {
 			best, bestScore, bestOrient = l, score, o
 		}
 		return l, nil
 	}
-	l, err := layoutTurned(graph, opts, nil, turnPass{free: true})
+	l, err := layoutTurned(graph, opts, nil, true)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +80,7 @@ func turnNodes(graph *Graph, opts Options) (map[*Node]Orientation, error) {
 	// a time, or those near crossings, if large graphs make this slow
 	for range turnSweeps {
 		improved := false
-		for _, node := range turnable {
+		for _, node := range slices.Backward(turnable) {
 			if hanging[node] {
 				continue
 			}
@@ -96,18 +88,18 @@ func turnNodes(graph *Graph, opts Options) (map[*Node]Orientation, error) {
 				if o == bestOrient[node] {
 					continue
 				}
-				trial := maps.Clone(bestOrient)
-				trial[node] = o
+				candidate := maps.Clone(bestOrient)
+				candidate[node] = o
 				before := best
-				l, err := try(trial)
+				l, err := try(candidate)
 				if err != nil {
 					return nil, err
 				}
 				if len(neighbors[node]) > 0 {
 					next, _ := pickTurns(l, neighbors[node])
-					follow := maps.Clone(trial)
+					follow := maps.Clone(candidate)
 					maps.Copy(follow, next)
-					if !maps.Equal(follow, trial) {
+					if !maps.Equal(follow, candidate) {
 						if _, err := try(follow); err != nil {
 							return nil, err
 						}
@@ -120,7 +112,17 @@ func turnNodes(graph *Graph, opts Options) (map[*Node]Orientation, error) {
 			break
 		}
 	}
-	return bestOrient, nil
+	return best, nil
+}
+
+func (l *Layout) wireLength() Length {
+	var length Length
+	for _, w := range l.Wires {
+		for _, s := range w.Segments {
+			length += s[1].Sub(s[0]).Len()
+		}
+	}
+	return length
 }
 
 // turnNeighbors returns for each node that may turn the others on its

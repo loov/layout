@@ -136,7 +136,11 @@ func (l *Layout) finishWires() {
 	if !slices.ContainsFunc(l.Graph.Edges, netEdge) {
 		return
 	}
-	ids := l.Graph.wireIDs()
+	l.collectWires(l.Graph.wireIDs(), true)
+}
+
+// Only the final drawing needs junctions and separate marker strokes.
+func (l *Layout) collectWires(ids []int, draw bool) {
 	groups := make(map[int][]int)
 	var order []int
 	for i, id := range ids {
@@ -165,8 +169,10 @@ func (l *Layout) finishWires() {
 			original = appendRuns(original, l.Edges[i].Path)
 		}
 		w.Segments = joinRuns(original)
-		w.Junctions = junctionsOf(original, w.Segments)
-		if marked && w.style != nil {
+		if draw {
+			w.Junctions = junctionsOf(original, w.Segments)
+		}
+		if draw && marked && w.style != nil {
 			// Edges with arrows have their own strokes.
 			var plain [][2]Vector
 			for _, i := range indices {

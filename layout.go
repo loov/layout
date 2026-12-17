@@ -21,12 +21,7 @@ const pointRadius = 3 * Point
 // is not part of the graph.
 func Hierarchical(graph *Graph, opts Options) (*Layout, error) {
 	return runLayout(graph, opts.ForText, func(g *Graph) (*Layout, error) {
-		// Pick turns before lifting runs, which can move the parts.
-		orient, err := turnNodes(g, opts)
-		if err != nil {
-			return nil, err
-		}
-		return layoutTurned(g, opts, orient, turnPass{lift: true})
+		return turnNodes(g, opts)
 	})
 }
 
@@ -78,21 +73,12 @@ func runLayout(graph *Graph, forText bool, layout func(*Graph) (*Layout, error))
 	return l, nil
 }
 
-// turnPass says how layoutTurned treats the turned layout.
-type turnPass struct {
-	// free leaves the ports of the nodes that may turn free, as turning
-	// them moves them all
-	free bool
-	// lift lifts runs, see liftRuns
-	lift bool
-}
-
 // layoutTurned lays out a validated graph with its nodes turned as orient
 // says, see Node.Turns.
-func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, pass turnPass) (*Layout, error) {
+func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, freePorts bool) (*Layout, error) {
 	work := newWorkGraph(graph)
 	work.ForText = opts.ForText
-	work.turn(orient, pass.free)
+	work.turn(orient, freePorts)
 	if err := hierarchical(work, opts); err != nil {
 		return nil, err
 	}
@@ -112,7 +98,7 @@ func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, pass
 		compact(l, grid, free)
 		if !work.ForText {
 			straightenJogs(l, free)
-			if pass.lift {
+			if !freePorts {
 				liftRuns(l, free)
 			}
 			slideFieldEnds(l, work.trackSpace())

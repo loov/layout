@@ -119,8 +119,15 @@ func (diag Diagnostics) Score() int {
 }
 
 // Diagnose computes Diagnostics for a layout.
-func Diagnose(l *Layout) Diagnostics {
+func Diagnose(l *Layout) Diagnostics { return diagnose(l, true) }
+
+// trial uses the same defect counts as Diagnose. A trial can move paths
+// before finishWires so it needs the runs of the current paths.
+func trial(l *Layout) Diagnostics { return diagnose(l, false) }
+
+func diagnose(l *Layout, full bool) Diagnostics {
 	d := newDiagnosis(l.work())
+	d.scoring = !full
 	d.wires(l)
 	d.splitEnds()
 	d.nodeOverlaps()
@@ -129,9 +136,11 @@ func Diagnose(l *Layout) Diagnostics {
 	d.shafts()
 	d.endOverlaps()
 	d.paths()
-	tl, br := d.graph.Bounds()
-	d.diag.Area = (br.X - tl.X) * (br.Y - tl.Y)
-	d.unbalance()
+	if full {
+		tl, br := d.graph.Bounds()
+		d.diag.Area = (br.X - tl.X) * (br.Y - tl.Y)
+		d.unbalance()
+	}
 	d.labels(l)
 	return d.diag
 }
@@ -148,8 +157,9 @@ const (
 // diagnosis is the drawn part of a layout that Diagnose measures, and the
 // diagnostics so far
 type diagnosis struct {
-	graph *lgraph
-	diag  Diagnostics
+	scoring bool
+	graph   *lgraph
+	diag    Diagnostics
 	// what isn't drawn can't cross, overlap or crowd anything
 	nodes    []*lnode
 	edges    []*ledge
@@ -222,11 +232,19 @@ func (d *diagnosis) wires(l *Layout) {
 			seen[id] = true
 		}
 	}
-	for _, w := range l.Wires {
+	wires := l.Wires
+	if len(wires) == 0 && len(seen) != 0 {
+		draft := *l
+		draft.collectWires(ids, false)
+		wires = draft.Wires
+	}
+	for _, w := range wires {
 		// Joining has already coalesced collinear segments.
 		ends := map[Vector]int{}
 		for _, s := range w.Segments {
-			d.diag.EdgeLength += s[1].Sub(s[0]).Len()
+			if !d.scoring {
+				d.diag.EdgeLength += s[1].Sub(s[0]).Len()
+			}
 			ends[s[0]]++
 			ends[s[1]]++
 		}
@@ -310,6 +328,9 @@ func (d *diagnosis) together(a, b *ledge) bool {
 
 // detail adds a line to the details
 func (d *diagnosis) detail(format string, args ...any) {
+	if d.scoring {
+		return
+	}
 	d.diag.Details = append(d.diag.Details, fmt.Sprintf(format, args...))
 }
 
@@ -555,7 +576,7 @@ func (d *diagnosis) paths() {
 
 	for _, edge := range d.edges {
 		id, inWire := d.wire[edge]
-		if !inWire {
+		if !d.scoring && !inWire {
 			for a, b := range edge.Path.Segments() {
 				d.diag.EdgeLength += b.Sub(a).Len()
 			}

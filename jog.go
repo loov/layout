@@ -13,7 +13,7 @@ func straightenJogs(l *Layout, free bool) {
 		return // moving nodes could take them out of their clusters
 	}
 	limit := 2 * l.Graph.EdgePadding
-	best, base := l.area(), Diagnose(l).Score()
+	best, base := l.area(), trial(l).Score()
 	for i, edge := range l.Graph.Edges {
 		for _, start := range []bool{false, true} {
 			path := l.Edges[i].Path
@@ -46,7 +46,7 @@ func straightenJogs(l *Layout, free bool) {
 				p[n-1], p[n-2] = p[n-1].Add(d), p[n-2].Add(d)
 			}
 			l.Edges[i].Path = simplifyPath(p)
-			if a, score := l.area(), Diagnose(l).Score(); a <= best && score <= base {
+			if a, score := l.area(), trial(l).Score(); a <= best && score <= base {
 				best, base = a, score
 				continue
 			}
@@ -165,7 +165,7 @@ func movePart(l *Layout, part []int, d Vector) {
 // back, when Diagnose scores it no worse.
 func clearMarkedEnds(l *Layout) {
 	room := 2*l.Graph.EdgePadding + 2*Point
-	base := Diagnose(l).Score()
+	base := trial(l).Score()
 	for i, marked := range l.Graph.Edges {
 		path := l.Edges[i].Path
 		n := len(path)
@@ -196,7 +196,7 @@ func clearMarkedEnds(l *Layout) {
 			saved := saveLayout(l)
 			d := end.Add(back).Sub(p[m-2])
 			p[m-2], p[m-3] = p[m-2].Add(d), p[m-3].Add(d)
-			if score := Diagnose(l).Score(); score <= base {
+			if score := trial(l).Score(); score <= base {
 				base = score
 				continue
 			}
@@ -229,7 +229,7 @@ func liftRuns(l *Layout, free bool) {
 	// a part takes a row past a run it hangs off, so its jog is longer
 	limit := l.Graph.NodePadding + 2*l.Graph.EdgePadding
 	ids := l.Graph.wireIDs()
-	best, base := l.area(), Diagnose(l).Score()
+	best, base := l.area(), trial(l).Score()
 	for i := range l.Graph.Edges {
 		for _, start := range []bool{false, true} {
 			path := l.Edges[i].Path
@@ -247,7 +247,7 @@ func liftRuns(l *Layout, free bool) {
 				restoreLayout(l, saved)
 				continue
 			}
-			if a, score := l.area(), Diagnose(l).Score(); a <= best && score <= base {
+			if a, score := l.area(), trial(l).Score(); a <= best && score <= base {
 				best, base = a, score
 				continue
 			}

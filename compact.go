@@ -183,7 +183,7 @@ func compact(l *Layout, grid compactGrid, free bool) {
 type defects [8]int
 
 func defectsOf(l *Layout) defects {
-	d := Diagnose(l)
+	d := trial(l)
 	return defects{d.EdgeCrossings, d.EdgeThroughNode, d.NodeOverlaps, d.EdgeOverlaps, d.LabelOverlaps, d.JaggedEdges, d.WavyEdges, d.FarLabels}
 }
 

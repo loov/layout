@@ -66,3 +66,20 @@ func TestCrossingTrunk(t *testing.T) {
 		t.Fatal(d, d.Details)
 	}
 }
+
+func TestTrialScore(t *testing.T) {
+	g := NewGraph()
+	g.Splines = SplinesOrtho
+	g.Edge("a", "b").Net = "x"
+	g.Edge("a", "c").Net = "x"
+	l, err := Hierarchical(g, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Diagnose(l)
+	l.Wires = nil
+	l.Junctions = nil
+	if got := trial(l); got.Corners != want.Corners || got.Score() != want.Score() || len(got.Details) != 0 || len(l.Wires) != 0 {
+		t.Errorf("%v want score %d and %d corners", got, want.Score(), want.Corners)
+	}
+}
