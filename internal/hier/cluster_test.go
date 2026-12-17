@@ -151,3 +151,17 @@ func TestOrderRanksClusters(t *testing.T) {
 		t.Error("no cluster moved")
 	}
 }
+
+func TestClusterFlatOrder(t *testing.T) {
+	g := NewGraph()
+	a, x := g.AddNode(), g.AddNode()
+	g.ByRank = []Nodes{{a, x}}
+	g.Flat = [][2]*Node{{a, x}}
+	c := &Cluster{Members: Nodes{a}}
+	g.Clusters = []*Cluster{c}
+	AddClusterBorders(g)
+	OrderRanks(g)
+	if !(c.Left[0].Pos < a.Pos && a.Pos < c.Right[0].Pos && c.Right[0].Pos < x.Pos) {
+		t.Fatalf("want cluster before x, got %v", g.ByRank)
+	}
+}

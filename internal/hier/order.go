@@ -191,7 +191,7 @@ func OrderRanksByMedian(graph *Graph, down bool) {
 	// follows the order they need
 	var flat *flatOrder
 	if len(graph.Flat) > 0 {
-		flat = newFlatOrder(graph)
+		flat = newFlatOrder(graph.Flat)
 	}
 
 	order := make([]int, len(graph.ByRank))
@@ -313,6 +313,9 @@ func flatShorter(flat map[*Node]Nodes, left, right *Node) (shorter float32) {
 func enforceOrder(graph *Graph) {
 	orderFlatEdges(graph)
 	orderClusters(graph)
+	if len(graph.Clusters) > 0 {
+		orderClusterFlats(graph)
+	}
 }
 
 // orderFlatEdges ensures the source of every flat edge is left of its
@@ -322,7 +325,7 @@ func orderFlatEdges(graph *Graph) {
 		return
 	}
 	graph.assignPos()
-	flat := newFlatOrder(graph)
+	flat := newFlatOrder(graph.Flat)
 	for rank := range graph.ByRank {
 		flat.fix(graph.ByRank[rank])
 	}
@@ -335,9 +338,9 @@ type flatOrder struct {
 	succs map[*Node]Nodes
 }
 
-func newFlatOrder(graph *Graph) *flatOrder {
+func newFlatOrder(edges [][2]*Node) *flatOrder {
 	flat := &flatOrder{preds: map[*Node]int{}, succs: map[*Node]Nodes{}}
-	for _, edge := range graph.Flat {
+	for _, edge := range edges {
 		flat.preds[edge[1]]++
 		flat.succs[edge[0]] = append(flat.succs[edge[0]], edge[1])
 	}

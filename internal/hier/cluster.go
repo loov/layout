@@ -453,3 +453,69 @@ func (cluster *Cluster) shift(graph *Graph) bool {
 	place(best)
 	return best != 0
 }
+
+// orderClusterFlats restores flat precedence where grouping a cluster
+// moved a member across its neighbor. Sort sibling blocks at their
+// common parent, using each cluster's left border to stand for the block.
+func orderClusterFlats(graph *Graph) {
+	var ranks map[int]bool
+	for _, f := range graph.Flat {
+		if f[0].Pos > f[1].Pos {
+			if ranks == nil {
+				ranks = map[int]bool{}
+			}
+			ranks[f[0].Rank] = true
+		}
+	}
+	if len(ranks) == 0 {
+		return
+	}
+
+	var edges [][2]*Node
+	for _, f := range graph.Flat {
+		if !ranks[f[0].Rank] {
+			continue
+		}
+		a, b := f[0].Cluster, f[1].Cluster
+		for a != b {
+			if a.depth() >= b.depth() {
+				f[0] = a.Left[f[0].Rank-a.MinRank]
+				a = a.Parent
+			} else {
+				f[1] = b.Left[f[1].Rank-b.MinRank]
+				b = b.Parent
+			}
+		}
+		edges = append(edges, f)
+	}
+	flat := newFlatOrder(edges)
+	for rank := range ranks {
+		layer := graph.ByRank[rank]
+		groups := map[*Cluster]Nodes{}
+		for _, n := range layer {
+			if n.BorderRight {
+				continue
+			}
+			parent := n.Cluster
+			if n.BorderLeft {
+				parent = parent.Parent
+			}
+			groups[parent] = append(groups[parent], n)
+		}
+		out := layer[:0]
+		var emit func(*Cluster)
+		emit = func(parent *Cluster) {
+			nodes := groups[parent]
+			flat.fix(nodes)
+			for _, n := range nodes {
+				out = append(out, n)
+				if n.BorderLeft {
+					emit(n.Cluster)
+					out = append(out, n.Cluster.Right[rank-n.Cluster.MinRank])
+				}
+			}
+		}
+		emit(nil)
+		layer.assignPos()
+	}
+}
