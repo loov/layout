@@ -650,3 +650,17 @@ func TestCanvasExtent(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCombiningLabel(t *testing.T) {
+	g := layout.NewGraph()
+	label := "Cafe\u0301 界\u0301 a\u200db"
+	g.Node("a").Label = label
+	l, err := layout.Hierarchical(g, layout.Options{ForText: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := Write(&b, l); err != nil || !strings.Contains(b.String(), label) {
+		t.Fatalf("%v %q", err, b.String())
+	}
+}

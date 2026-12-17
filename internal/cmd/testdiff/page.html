@@ -925,7 +925,7 @@ function wide(ch) {
 // measures them, see size in main.go
 function textSize(text) {
 	const lines = stripColors(text).replace(/[ \n]+$/, "").split("\n");
-	const columns = line => Array.from(line.replace(/ +$/, "")).reduce((n, ch) => n + (wide(ch) ? 2 : 1), 0);
+	const columns = line => Array.from(line.replace(/ +$/, "")).reduce((n, ch) => n + (/^[\p{Mn}\p{Me}\p{Cf}]$/u.test(ch) ? 0 : wide(ch) ? 2 : 1), 0);
 	return [Math.max(0, ...lines.map(columns)), lines.length];
 }
 
@@ -937,6 +937,7 @@ function textStats(text) {
 	const grid = stripColors(text).split("\n").map(line => {
 		const row = [];
 		for (const ch of line) {
+			if (/^[\p{Mn}\p{Me}\p{Cf}]$/u.test(ch)) continue;
 			row.push(ch);
 			if (wide(ch)) row.push(""); // the second column of a wide one
 		}

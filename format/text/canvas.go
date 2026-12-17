@@ -183,6 +183,7 @@ func (c *canvas) put(x, y int, r rune, fg colorID) {
 	if p := c.at(x, y); p != nil {
 		c.unpair(x, y, r != covered)
 		p.r = r
+		p.marks = ""
 		p.fg = fg
 		p.lines = 0
 		p.heavy = 0
@@ -281,10 +282,11 @@ func (c *canvas) text(x, y int, s string) {
 			fg = c.colorOf(color)
 		}
 		style := textStyle(span.Style)
-		for _, r := range cellRunes(span.Text) {
-			c.put(x, y, r, fg)
+		for _, glyph := range cellRunes(span.Text) {
+			c.put(x, y, glyph.r, fg)
 			if p := c.at(x, y); p != nil {
 				p.style = style
+				p.marks = glyph.marks
 			}
 			c.hold(x, y)
 			x++
@@ -317,23 +319,42 @@ func textStyle(style draw.Style) uint8 {
 	return bits
 }
 
-// cellRunes returns the characters of s by cell, with covered after a
-// wide character. A cell holds one character, so marks on it are
-// dropped, and so are control characters, which would garble the
-// terminal.
-func cellRunes(s string) []rune {
-	var runes []rune
+type cellGlyph struct {
+	r     rune
+	marks string
+}
+
+// cellRunes keeps marks and joiners with the preceding character.
+// A wide character reserves a second, covered cell.
+func cellRunes(s string) []cellGlyph {
+	var cells []cellGlyph
+	var marks []rune
+	last := -1
+	flush := func() {
+		if last >= 0 && len(marks) > 0 {
+			cells[last].marks = string(marks)
+		}
+		marks = marks[:0]
+	}
 	for _, r := range s {
-		switch {
-		case draw.IsZeroWidth(r), unicode.IsControl(r):
-		case draw.IsWide(r):
-			runes = append(runes, r, covered)
-		default:
-			runes = append(runes, r)
+		if unicode.IsControl(r) {
+			continue
+		}
+		if draw.IsZeroWidth(r) {
+			if last >= 0 && (!unicode.Is(unicode.Cf, r) || r == '\u200d' || r == '\u200c') {
+				marks = append(marks, r)
+			}
+			continue
+		}
+		flush()
+		last = len(cells)
+		cells = append(cells, cellGlyph{r: r})
+		if draw.IsWide(r) {
+			cells = append(cells, cellGlyph{r: covered})
 		}
 	}
-
-	return runes
+	flush()
+	return cells
 }
 
 // hold keeps lines out of the cell at x, y, see blankCell
@@ -406,6 +427,7 @@ func (c *canvas) drawStep(from, to point, dir uint8) {
 // bytes; the fields go from the widest to the narrowest, so that none
 // needs padding.
 type cell struct {
+	marks  string // zero-width characters following r
 	r      rune
 	owner  [4]edgeID // edge that first drew each arm
 	fg, bg colorID

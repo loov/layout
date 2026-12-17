@@ -227,7 +227,7 @@ func (c *canvas) drawLabels(paths [][]point) {
 		fits := func(x, y int) bool {
 			for j, r := range runes {
 				p := c.at(x+j, y)
-				if p == nil || x+j >= b.Max.X || !dashedHorizontal(p.r) && !(r == ' ' && p.lines&(up|down) != 0) {
+				if p == nil || x+j >= b.Max.X || !dashedHorizontal(p.r) && !(r.r == ' ' && p.lines&(up|down) != 0) {
 					return false
 				}
 			}
@@ -266,7 +266,8 @@ func (c *canvas) frameLabels(g grid) {
 			for _, r := range cellRunes(" " + clusterLabel(c.l.Graph.Clusters[id-1]) + " ") {
 				if row[x].lines&(up|down) == 0 {
 					// a line that crosses the frame, on a space, stays
-					row[x].r = r
+					row[x].r = r.r
+					row[x].marks = r.marks
 					row[x].fg = 0
 				}
 				x++

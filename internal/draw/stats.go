@@ -21,6 +21,9 @@ func TextStats(content string) map[string]float64 {
 	for _, line := range strings.Split(StripEscapes(content), "\n") {
 		var row []rune
 		for _, r := range line {
+			if IsZeroWidth(r) {
+				continue
+			}
 			row = append(row, r)
 			if IsWide(r) {
 				row = append(row, 0) // the second column of a wide rune

@@ -246,6 +246,7 @@ func encode(g grid, palette []uint32, opts *Options) string {
 			}
 			if x.r != covered {
 				out.WriteRune(x.r)
+				out.WriteString(x.marks)
 			}
 		}
 
