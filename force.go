@@ -26,6 +26,7 @@ func Force(graph *Graph, opts ForceOptions) (*Layout, error) {
 	force(work)
 	work.placeEndLabels()
 	l := work.result()
+	l.placePorts(work)
 	l.finishWires()
 	return l, nil
 }

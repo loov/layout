@@ -27,13 +27,10 @@ func layoutPinned(graph *lgraph) {
 				shift := pairs.shift(edge, 2*graph.EdgePadding)
 				from := edge.From.outlineAlong(edge.From.Center.Add(shift), edge.To.Center.Add(shift))
 				to := edge.To.outlineAlong(edge.To.Center.Add(shift), edge.From.Center.Add(shift))
-				if edge.FromPort != CompassAuto {
-					from = edge.From.CompassPoint(edge.FromPort)
+				edge.Path = Path{
+					graph.portPoint(edge.From, edge.FromField, edge.FromPort, from),
+					graph.portPoint(edge.To, edge.ToField, edge.ToPort, to),
 				}
-				if edge.ToPort != CompassAuto {
-					to = edge.To.CompassPoint(edge.ToPort)
-				}
-				edge.Path = []Vector{from, to}
 			}
 		}
 		if edge.Label != "" && !given[edge] {

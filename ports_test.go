@@ -190,3 +190,28 @@ func TestFlatEdgeOnePort(t *testing.T) {
 		}
 	}
 }
+
+func TestNamedPortLoop(t *testing.T) {
+	g := layout.NewGraph()
+	g.Splines = layout.SplinesOrtho
+	n := g.Node("a")
+	n.Shape, n.FixedSize, n.MinSize = layout.Box, true, layout.Vector{100, 100}
+	n.Ports = []layout.Port{{Name: "p", Side: layout.East, Offset: 10}, {Name: "q", Side: layout.East, Offset: 45}}
+	e := g.Edge("a", "a")
+	e.FromField, e.ToField = "p", "q"
+	for name, run := range algorithms {
+		l, err := run(g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ports, path := l.Node(n).Ports, l.Edge(e).Path
+		if len(ports) != 2 || len(path) < 4 || path[0] != ports[0].Pos || path[len(path)-1] != ports[1].Pos {
+			t.Fatalf("%s: path %v, ports %v", name, path, ports)
+		}
+		for a, b := range path.Segments() {
+			if a.X != b.X && a.Y != b.Y {
+				t.Errorf("%s: diagonal in %v", name, path)
+			}
+		}
+	}
+}

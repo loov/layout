@@ -50,13 +50,8 @@ func (graph *lgraph) loopPath(edge *ledge, width, height Length, k, n int) Path 
 
 	// With ports, leave each end straight out to the node box grown by
 	// width and height, then go around it on the shorter side.
-	from, to := node.Boundary(up), node.Boundary(down)
-	if edge.FromPort != CompassAuto {
-		from = node.CompassPoint(edge.FromPort)
-	}
-	if edge.ToPort != CompassAuto {
-		to = node.CompassPoint(edge.ToPort)
-	}
+	from := graph.portPoint(node, edge.def.FromField, edge.FromPort, node.Boundary(up))
+	to := graph.portPoint(node, edge.def.ToField, edge.ToPort, node.Boundary(down))
 	outward := func(p Vector, port Compass) Vector {
 		if graph.Splines == SplinesOrtho {
 			switch fieldSide(port) {

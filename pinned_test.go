@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"math"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/loov/layout"
@@ -61,18 +62,33 @@ func TestPinned(t *testing.T) {
 	}
 }
 
-func TestPinnedLabelAtOrigin(t *testing.T) {
+func TestPinnedNamedPortsAndOrigin(t *testing.T) {
 	g := layout.NewDigraph()
 	e := g.Edge("a", "b")
 	e.From.Pos, e.To.Pos = &layout.Vector{100, 100}, &layout.Vector{300, 100}
+	for _, n := range g.Nodes {
+		n.Shape, n.FixedSize, n.MinSize = layout.Box, true, layout.Vector{100, 100}
+		n.Ports = []layout.Port{{Name: "in", Side: layout.West, Offset: 10}, {Name: "out", Side: layout.East, Offset: 10}}
+	}
+	e.FromField, e.ToField = "out", "in"
 	e.Label, e.LabelPos = "origin", &layout.Vector{}
 	for name, run := range algorithms {
+		e.Pos = nil
 		l, err := run(g)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p := l.Edge(e); p.LabelCenter != *e.LabelPos {
-			t.Errorf("%s moved label to %v", name, p.LabelCenter)
+		p := l.Edge(e)
+		if p.LabelCenter != *e.LabelPos || len(l.Node(e.From).Ports) != 2 || len(p.Path) != 2 || p.Path[0] != (layout.Vector{150, 60}) || p.Path[1] != (layout.Vector{250, 60}) {
+			t.Errorf("%s: unexpected ports or label position %v, %v", name, l.Nodes, p)
+		}
+		e.Pos = layout.Path{{150, 80}, {250, 80}}
+		l, err = run(g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := l.Edge(e).Path; !slices.Equal(got, e.Pos) {
+			t.Errorf("%s moved given path to %v", name, got)
 		}
 	}
 }

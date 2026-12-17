@@ -76,6 +76,22 @@ func (p Port) at(radius Vector, o Orientation) (Vector, Compass) {
 	}, o.Turn(p.Side)
 }
 
+// portPoint anchors a generated straight edge or loop. In the rank
+// frame the port lies on the box expanded for stubs until finishPorts.
+func (graph *lgraph) portPoint(node *lnode, field string, side Compass, fallback Vector) Vector {
+	if p, ok := node.port(field); ok {
+		if !node.body.IsZero() {
+			return graph.fieldEnd(node, field, side, fallback)
+		}
+		d, _ := p.at(node.Radius, node.orient)
+		return node.Center.Add(d)
+	}
+	if side != CompassAuto {
+		return node.CompassPoint(side)
+	}
+	return fallback
+}
+
 // reserveStubs grows the nodes with stubs at their ports, see Port.Stub,
 // by the longest stub on each side, so that layout keeps the room clear;
 // body keeps the node's own half size and shift where its middle is from
@@ -98,10 +114,8 @@ func (graph *lgraph) reserveStubs() {
 	}
 }
 
-// finishPorts shrinks the nodes with ports back from the room for their
-// stubs, see reserveStubs, tells where their ports are, and runs the
-// edges at the ports on to them
-func finishPorts(l *Layout, work *lgraph) {
+// placePorts restores the node bodies after reserveStubs and places their ports.
+func (l *Layout) placePorts(work *lgraph) {
 	for i, node := range work.Nodes {
 		if len(node.Ports) == 0 {
 			continue
@@ -116,7 +130,14 @@ func finishPorts(l *Layout, work *lgraph) {
 			box.Ports = append(box.Ports, PortBox{Name: p.Name, Side: side, Pos: box.Center.Add(d)})
 		}
 	}
+}
 
+// finishPorts extends routed edges to the ports on the restored bodies.
+func finishPorts(l *Layout, work *lgraph) {
+	l.placePorts(work)
+	if work.Pinned {
+		return // layoutPinned uses exact port positions and keeps supplied paths
+	}
 	for e, edge := range l.Graph.Edges {
 		at := &l.Edges[e]
 		if len(at.Path) < 2 {
