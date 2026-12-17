@@ -96,6 +96,7 @@ func run() (err error) {
 		return err
 	}
 
+	var forText bool
 	var write func(io.Writer, *layout.Layout) error
 	switch outFormat {
 	case "svg":
@@ -105,10 +106,12 @@ func run() (err error) {
 	case "json":
 		write = json.Write
 	case "txt", "text":
+		forText = true
 		write = func(w io.Writer, l *layout.Layout) error { return text.WriteOptions(w, l, textOpts) }
 	case "graphml":
 		// GraphML uses the input graph directly.
 	case "ans", "ansi":
+		forText = true
 		write = func(w io.Writer, l *layout.Layout) error { return text.WriteColor(w, l, textOpts) }
 	default:
 		return fmt.Errorf("unknown output format %q", outFormat)
@@ -200,11 +203,11 @@ func run() (err error) {
 		return fmt.Errorf("%q contains %v graphs, pick one with -g", input, len(graphs))
 	}
 
-	opts, err := layoutOptions(outFormat)
+	opts, err := layoutOptions(forText)
 	if err != nil {
 		return err
 	}
-	if outFormat == "graphml" {
+	if write == nil {
 		if *algorithm != "hierarchical" && *algorithm != "force" {
 			return fmt.Errorf("unknown algorithm %q", *algorithm)
 		}
@@ -261,23 +264,12 @@ func detectFormats(input, output string) (in, out string) {
 	}
 
 	if out == "" {
-		switch strings.ToLower(filepath.Ext(output)) {
-		case ".svg":
-			out = "svg"
-		case ".dot", ".gv":
+		out = strings.TrimPrefix(strings.ToLower(filepath.Ext(output)), ".")
+		if out == "gv" {
 			out = "dot"
-		case ".json":
-			out = "json"
-		case ".txt":
-			out = "txt"
-		case ".ans":
-			out = "ans"
-		case ".graphml":
-			out = "graphml"
-		case "":
-			if output == "" {
-				out = "svg"
-			}
+		}
+		if output == "" {
+			out = "svg"
 		}
 	}
 	return in, out
@@ -305,8 +297,8 @@ func textOptions() (text.Options, error) {
 }
 
 // layoutOptions returns the layout options the flags ask for, for a
-// drawing in outFormat
-func layoutOptions(outFormat string) (layout.Options, error) {
+// drawing on paper or in a terminal
+func layoutOptions(forText bool) (layout.Options, error) {
 	var opts layout.Options
 	switch *quality {
 	case "":
@@ -337,10 +329,7 @@ func layoutOptions(outFormat string) (layout.Options, error) {
 		return opts, fmt.Errorf("unknown alignment %q", *align)
 	}
 
-	switch outFormat {
-	case "txt", "text", "ans", "ansi":
-		opts.ForText = true
-	}
+	opts.ForText = forText
 	return opts, nil
 }
 
