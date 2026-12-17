@@ -182,3 +182,19 @@ func TestForceBoxCorners(t *testing.T) {
 		t.Fatal(d.Details)
 	}
 }
+
+func TestForceWire(t *testing.T) {
+	g := layout.NewGraph()
+	g.Edge("a", "b").Net = "n"
+	l, err := layout.Force(g, layout.ForceOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := svg.Write(&out, l); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Wires) != 1 || layout.Diagnose(l).EdgeLength == 0 || bytes.Count(out.Bytes(), []byte("<path class='edge")) != 1 {
+		t.Fatalf("want one visible wire, got %v\n%s", l.Wires, &out)
+	}
+}

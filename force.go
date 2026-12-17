@@ -25,7 +25,9 @@ func Force(graph *Graph, opts ForceOptions) (*Layout, error) {
 	work.ForText = opts.ForText
 	force(work)
 	work.placeEndLabels()
-	return work.result(), nil
+	l := work.result()
+	l.finishWires()
+	return l, nil
 }
 
 // ForceOptions tunes the force-directed layout.

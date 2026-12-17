@@ -69,11 +69,7 @@ func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, pass
 		}
 	}
 	finishPorts(l, work)
-	l.Wires = wires(l)
-	l.Junctions = nil
-	for _, w := range l.Wires {
-		l.Junctions = append(l.Junctions, w.Junctions...)
-	}
+	l.finishWires()
 	return l
 }
 

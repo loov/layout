@@ -125,14 +125,17 @@ func (c *hierComponent) netTrunks() {
 	}
 }
 
-// wires returns the wires of the nets, see Edge.Net, in the order they
+// finishWires collects the wires of the nets, see Edge.Net, in the order they
 // first come in the edges, named after the Net of the first: the paths of
 // their drawn edges as one set of segments, runs along a line that
 // overlap or touch joined, and the junctions, where three or more runs of
 // the wire meet. Edges that share a port are one wire whatever their
 // Net, see portSets; wires that cross without either ending there don't
 // join.
-func wires(l *Layout) []Wire {
+func (l *Layout) finishWires() {
+	if !slices.ContainsFunc(l.Graph.Edges, netEdge) {
+		return
+	}
 	ids := wireIDs(l.Graph.Edges)
 	byID := map[int]*Wire{}
 	var order []int
@@ -153,14 +156,13 @@ func wires(l *Layout) []Wire {
 			}
 		}
 	}
-	out := make([]Wire, 0, len(order))
 	for _, id := range order {
 		w := byID[id]
 		w.Segments = joinRuns(w.Segments)
 		w.Junctions = junctionsOf(w.Segments)
-		out = append(out, *w)
+		l.Wires = append(l.Wires, *w)
+		l.Junctions = append(l.Junctions, w.Junctions...)
 	}
-	return out
 }
 
 // port is an end of an edge of a net: a field of a node, or the node
