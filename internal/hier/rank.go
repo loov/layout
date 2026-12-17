@@ -109,8 +109,10 @@ func RankCompact(graph *Graph) {
 // RankBalance moves nodes with equal in/out degree to the least populated
 // rank they can legally occupy, evening out rank widths.
 func RankBalance(graph *Graph) {
+	last := 0
 	width := map[int]int{}
 	for _, node := range graph.Nodes {
+		last = max(last, node.Rank)
 		width[node.Rank]++
 	}
 
@@ -119,7 +121,7 @@ func RankBalance(graph *Graph) {
 		if graph.InWeight(node) != graph.OutWeight(node) || len(node.In) == 0 || pinned.Contains(node) {
 			continue
 		}
-		lo, hi := 0, len(graph.Nodes)
+		lo, hi := 0, last
 		for _, src := range node.In {
 			lo = max(lo, src.Rank+int(graph.MinLen(src, node)))
 		}

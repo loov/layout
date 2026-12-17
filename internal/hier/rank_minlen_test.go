@@ -32,3 +32,33 @@ func TestRankMinLen(t *testing.T) {
 		}
 	}
 }
+
+func TestBalanceLongSpan(t *testing.T) {
+	g := NewGraph()
+	a, b, c, d := g.AddNode(), g.AddNode(), g.AddNode(), g.AddNode()
+	g.AddEdge(a, b)
+	g.AddEdge(b, c)
+	g.AddEdge(a, c)
+	g.AddEdge(a, d)
+	g.SetMinLen(a, c, 10)
+	g.SetMinLen(a, d, 9)
+	g.SetMinLen(a, b, 6)
+	a.Rank, b.Rank, c.Rank, d.Rank = 0, 9, 10, 9
+	RankBalance(g)
+	if b.Rank != 6 {
+		t.Fatalf("rank %d, want 6", b.Rank)
+	}
+}
+func TestCoincidentRankPins(t *testing.T) {
+	g := NewGraph()
+	a, b, c := g.AddNode(), g.AddNode(), g.AddNode()
+	g.AddEdge(a, b)
+	g.AddEdge(b, c)
+	g.MinRank = Nodes{a}
+	g.MaxRank = Nodes{c}
+	g.SameRank = []Nodes{{a, c}}
+	Rank(g)
+	if len(g.ByRank) != 1 {
+		t.Fatalf("got %d ranks", len(g.ByRank))
+	}
+}

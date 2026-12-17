@@ -61,7 +61,9 @@ type Graph struct {
 
 	// SameRank groups nodes that must be placed on the same rank
 	SameRank [][]*Node
-	// MinRank and MaxRank hold nodes pinned to the first and last rank
+	// MinRank and MaxRank pin nodes to the first and last rank of their
+	// connected component. A group pinned to both puts the entire
+	// component on one rank.
 	MinRank, MaxRank []*Node
 	// Clusters are groups of nodes drawn inside a box
 	Clusters []*Cluster

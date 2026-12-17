@@ -49,6 +49,13 @@ func RankNetworkSimplex(graph *Graph) {
 
 		c.contract()
 	}
+	// A group pinned to both ends leaves only one legal rank.
+	if c.source >= 0 && c.source == c.sink {
+		for _, n := range graph.Nodes {
+			n.Rank = 0
+		}
+		return
+	}
 	edges := dropBackEdges(c.verts, c.edges)
 
 	s := &simplex{n: int32(c.verts)}
