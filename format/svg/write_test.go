@@ -206,3 +206,34 @@ func TestWires(t *testing.T) {
 		t.Errorf("%d wires in %d paths, want one:\n%s", wires, paths, out.String())
 	}
 }
+
+func TestWireMembership(t *testing.T) {
+	for _, name := range []string{"X", "Y"} {
+		g := layout.NewGraph()
+		a, b, c, d := layout.Vector{}, layout.Vector{100, 0}, layout.Vector{0, 100}, layout.Vector{100, 100}
+		for i, p := range []*layout.Vector{&a, &b, &c, &d} {
+			g.Node(string(rune('a' + i))).Pos = p
+		}
+		x, y, z := g.Edge("a", "b"), g.Edge("a", "c"), g.Edge("b", "d")
+		z.FromField = "separate"
+		x.Net, y.Net, z.Net = "X", name, name
+		x.Directed = true
+		x.Pos, y.Pos, z.Pos = layout.Path{a, b}, layout.Path{a, c}, layout.Path{b, d}
+		y.LineWidth, z.LineWidth = 2, 3
+		l, err := layout.Hierarchical(g, layout.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		if err := Write(&out, l); err != nil {
+			t.Fatal(err)
+		}
+		var wires string
+		for _, part := range strings.Split(out.String(), "<path class='edge wire'")[1:] {
+			wires += strings.Split(part, "</path>")[0]
+		}
+		if strings.Count(wires, "M") != 2 || !strings.Contains(wires, "stroke-width='2'") || !strings.Contains(wires, "stroke-width='3'") || strings.Contains(wires, "L100,0 ") {
+			t.Fatalf("%s: %s", name, wires)
+		}
+	}
+}

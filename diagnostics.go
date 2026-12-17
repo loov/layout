@@ -186,7 +186,7 @@ func newDiagnosis(graph *lgraph) *diagnosis {
 		}
 	}
 	for _, edge := range graph.Edges {
-		if !edge.Invisible {
+		if !edge.Invisible && len(edge.Path) >= 2 {
 			d.edges = append(d.edges, edge)
 		}
 	}
@@ -202,7 +202,7 @@ func newDiagnosis(graph *lgraph) *diagnosis {
 
 // drawn returns the path of edge as drawn, rounded corners flattened
 func (d *diagnosis) drawn(edge *ledge) Path {
-	if d.graph.Splines == SplinesRounded {
+	if d.graph.Splines == SplinesRounded && !edge.AsWire() {
 		return flattenPath(edge.Path, d.graph.CornerRadius(), d.graph.EdgePadding)
 	}
 	return edge.Path
@@ -222,17 +222,15 @@ func (d *diagnosis) wires(l *Layout) {
 		}
 	}
 	for _, w := range l.Wires {
-		ends := map[Vector][2]bool{} // runs ending there across, along
+		// Joining has already coalesced collinear segments.
+		ends := map[Vector]int{}
 		for _, s := range w.Segments {
 			d.diag.EdgeLength += s[1].Sub(s[0]).Len()
-			for _, p := range s {
-				e := ends[p]
-				e[boolIndex(s[0].X == s[1].X)] = true
-				ends[p] = e
-			}
+			ends[s[0]]++
+			ends[s[1]]++
 		}
-		for _, e := range ends {
-			if e[0] && e[1] {
+		for _, n := range ends {
+			if n >= 2 {
 				d.diag.Corners++
 			}
 		}
@@ -261,14 +259,14 @@ func (d *diagnosis) splitEnds() {
 		}
 		sides[node][boxSide(node, at)] = true
 	}
-	for _, edge := range d.graph.Edges {
+	for _, edge := range d.edges {
 		if edge.loop() || len(edge.Path) < 2 {
 			continue
 		}
 		end(edge.From, edge.FromField, edge, edge.Path[0])
 		end(edge.To, edge.ToField, edge, edge.Path[len(edge.Path)-1])
 	}
-	for _, node := range d.graph.Nodes {
+	for _, node := range d.nodes {
 		if alone[node] && len(sides[node]) > 1 {
 			d.diag.SplitEnds++
 			d.detail("wire leaves %v on %d sides", node.ID, len(sides[node]))

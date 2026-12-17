@@ -198,7 +198,7 @@ func TestWireJunction(t *testing.T) {
 			e.From.Pos, e.To.Pos = &path[0], &path[len(path)-1]
 			e.Pos = path
 		}
-		connect("w", "e", layout.Path{west, east})
+		connect("w", "e", layout.Path{west, {}, east})
 		if branch {
 			connect("w", "n", layout.Path{west, {}, north})
 			connect("w", "s", layout.Path{west, {}, south})
@@ -214,5 +214,57 @@ func TestWireJunction(t *testing.T) {
 		if branch && (len(l.Junctions) != 1 || !l.Junctions[0].IsZero()) || !branch && len(l.Junctions) != 0 {
 			t.Errorf("branch %v: junctions %v", branch, l.Junctions)
 		}
+	}
+}
+
+func TestWireDiagonals(t *testing.T) {
+	g := layout.NewGraph()
+	a, b, p, q := layout.Vector{0, 0}, layout.Vector{100, 100}, layout.Vector{50, 50}, layout.Vector{50, 100}
+	trunk := g.Edge("a", "b")
+	branch := g.Edge("a", "c")
+	trunk.Net, branch.Net = "net", "net"
+	trunk.From.Pos, trunk.To.Pos, branch.To.Pos = &a, &b, &q
+	trunk.Pos, branch.Pos = layout.Path{a, b}, layout.Path{a, p, q}
+	l, err := layout.Force(g, layout.ForceOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Wires) != 1 || len(l.Wires[0].Segments) != 2 || len(l.Junctions) != 1 || l.Junctions[0] != p {
+		t.Fatal(l.Wires)
+	}
+	branch.Net = ""
+	trunk.Pos = layout.Path{a, {50, -50}, {100, 0}}
+	b = layout.Vector{100, 0}
+	l, err = layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := layout.Diagnose(l); d.Corners != 2 {
+		t.Fatalf("expected one diagonal bend on each edge: %v", d)
+	}
+}
+
+func TestOmittedNetDiagnostics(t *testing.T) {
+	g := layout.NewGraph()
+	a, b, c := layout.Vector{1000, 1000}, layout.Vector{1100, 1100}, layout.Vector{1200, 1200}
+	g.Node("a").Pos, g.Node("b").Pos, g.Node("c").Pos = &a, &b, &c
+	g.Edge("a", "b").Net = "x"
+	g.Edge("b", "c").Net = "x"
+	run := func() *layout.Layout {
+		l, err := layout.Hierarchical(g, layout.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	before := run()
+	e := g.Edge("a", "c")
+	e.Net, e.Label = "x", "unused"
+	after := run()
+	minA, maxA := before.Bounds()
+	minB, maxB := after.Bounds()
+	x, y := layout.Diagnose(before), layout.Diagnose(after)
+	if minA != minB || maxA != maxB || x.LabelOverlaps != y.LabelOverlaps || x.Unbalance != y.Unbalance {
+		t.Fatalf("suppressed connection changed drawing: %v %v, %v %v", minA, minB, x, y)
 	}
 }

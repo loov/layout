@@ -52,6 +52,8 @@ type Wire struct {
 	Net       string
 	Segments  [][2]Vector
 	Junctions []Vector
+	style     *Edge
+	plain     [][2]Vector // only for wires with both marked and unmarked edges
 }
 
 // EdgePath is the computed path of an edge.
@@ -155,6 +157,9 @@ func (l *Layout) Bounds() (min, max Vector) {
 		b.add(rect{box.TopLeft, box.BottomRight})
 	}
 	for i, path := range l.Edges {
+		if len(path.Path) == 0 {
+			continue
+		}
 		for _, p := range path.Path {
 			b.point(p)
 		}

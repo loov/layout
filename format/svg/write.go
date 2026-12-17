@@ -339,7 +339,7 @@ func Write(w io.Writer, l *layout.Layout) error {
 			// TODO: log invalid path
 			continue
 		}
-		if !asWire(edge) {
+		if !edge.AsWire() {
 			svg.writeEdge(graph, edge, path)
 		}
 		svg.writeEdgeLabels(graph, edge, path)
@@ -382,33 +382,23 @@ func (svg *writer) writeClusters(l *layout.Layout) {
 	}
 }
 
-// asWire reports whether edge draws as the wire of its net, as the edges
-// of nets without markers do
-func asWire(edge *layout.Edge) bool {
-	return edge.Net != "" && !edge.Invisible && !edge.HeadMarker().Drawn() && !edge.ArrowTail.Drawn()
-}
-
-// writeWires draws the wires of nets, each line once, in the style of the
-// first edge of the net that draws as its wire
+// writeWires draws each shared stroke once.
 func (svg *writer) writeWires(l *layout.Layout) {
-	graph := l.Graph
 	for _, w := range l.Wires {
-		i := slices.IndexFunc(graph.Edges, func(edge *layout.Edge) bool { return edge.Net == w.Net && asWire(edge) })
-		if i < 0 {
+		edge, segments := w.Stroke()
+		if edge == nil {
 			continue
 		}
-		edge := graph.Edges[i]
 		svg.write("<path class='edge wire' stroke='%v'", dkcolor(edge.LineColor))
 		svg.writeStroke(edge.LineWidth, edge.LineStyle)
 		var d strings.Builder
-		for _, s := range w.Segments {
+		for _, s := range segments {
 			d.WriteString("M" + vec(s[0].X, s[0].Y) + "L" + vec(s[1].X, s[1].Y))
 		}
 		svg.write(" d='%v'><title>%v</title></path>", d.String(), escapeString(w.Net))
 	}
 }
 
-// writeEdgeLabels draws the labels of an edge
 // writeEdge writes the line of an edge drawn on its own, not as a wire
 func (svg *writer) writeEdge(graph *layout.Graph, edge *layout.Edge, path layout.EdgePath) {
 	svg.write("<path class='edge'")
@@ -433,6 +423,7 @@ func (svg *writer) writeEdge(graph *layout.Graph, edge *layout.Edge, path layout
 	svg.write("</path>")
 }
 
+// writeEdgeLabels draws the labels of an edge.
 func (svg *writer) writeEdgeLabels(graph *layout.Graph, edge *layout.Edge, path layout.EdgePath) {
 	for _, label := range path.Labels(edge) {
 		if label.Text != "" {

@@ -137,33 +137,82 @@ func (l *Layout) finishWires() {
 		return
 	}
 	ids := wireIDs(l.Graph.Edges)
-	byID := map[int]*Wire{}
+	groups := make(map[int][]int)
 	var order []int
-	for i, edge := range l.Graph.Edges {
-		path := l.Edges[i].Path
-		if ids[i] < 0 || edge.Invisible || len(path) < 2 {
+	for i, id := range ids {
+		if id < 0 || len(l.Edges[i].Path) < 2 {
 			continue
 		}
-		w := byID[ids[i]]
-		if w == nil {
-			w = &Wire{Net: edge.Net}
-			byID[ids[i]] = w
-			order = append(order, ids[i])
+		if groups[id] == nil {
+			order = append(order, id)
 		}
-		for a, b := range path.Segments() {
-			if a != b {
-				w.Segments = append(w.Segments, [2]Vector{a, b})
-			}
-		}
+		groups[id] = append(groups[id], i)
 	}
 	for _, id := range order {
-		w := byID[id]
-		original := w.Segments
+		indices := groups[id]
+		w := Wire{Net: l.Graph.Edges[indices[0]].Net}
+		var original [][2]Vector
+		var marked bool
+		for _, i := range indices {
+			edge := l.Graph.Edges[i]
+			if edge.AsWire() {
+				if w.style == nil {
+					w.style = edge
+				}
+			} else {
+				marked = true
+			}
+			original = appendRuns(original, l.Edges[i].Path)
+		}
 		w.Segments = joinRuns(original)
 		w.Junctions = junctionsOf(original, w.Segments)
-		l.Wires = append(l.Wires, *w)
+		if marked && w.style != nil {
+			// Edges with arrows have their own strokes.
+			var plain [][2]Vector
+			for _, i := range indices {
+				if l.Graph.Edges[i].AsWire() {
+					plain = appendRuns(plain, l.Edges[i].Path)
+				}
+			}
+			w.plain = joinRuns(plain)
+		}
+		l.Wires = append(l.Wires, w)
 		l.Junctions = append(l.Junctions, w.Junctions...)
 	}
+}
+
+// AsWire reports whether an edge is drawn as a shared stroke without arrows.
+func (edge *Edge) AsWire() bool {
+	return netEdge(edge) && !edge.HeadMarker().Drawn() && !edge.ArrowTail.Drawn()
+}
+
+// Stroke returns the first edge that supplies the shared stroke style
+// and the segments it covers. Both are nil if every edge has markers.
+func (w Wire) Stroke() (*Edge, [][2]Vector) {
+	if w.style == nil {
+		return nil, nil
+	}
+	if w.plain != nil {
+		return w.style, w.plain
+	}
+	return w.style, w.Segments
+}
+
+// A straight-through vertex inside one path cannot create a junction.
+// Keep bends and endpoints even where separate paths continue a run.
+func appendRuns(out [][2]Vector, path Path) [][2]Vector {
+	start := len(out)
+	for a, b := range path.Segments() {
+		if a == b {
+			continue
+		}
+		if len(out) > start && onSegment(a, out[len(out)-1][0], b) {
+			out[len(out)-1][1] = b
+		} else {
+			out = append(out, [2]Vector{a, b})
+		}
+	}
+	return out
 }
 
 // port is an end of an edge of a net: a field of a node, or the node
@@ -226,34 +275,37 @@ func wireIDs(edges []*Edge) []int {
 	return ids
 }
 
-// joinRuns joins the horizontal and the vertical segments along one line
-// that overlap or touch, each from its lower end to its higher, and keeps
-// the others, which only splines other than orthogonal ones have
+// joinRuns joins overlapping and touching spans on each line. Keep
+// the original endpoints so that joining never moves a branch.
 func joinRuns(segments [][2]Vector) [][2]Vector {
 	type line struct {
-		vertical bool
-		at       Length
+		vertical  bool
+		slope, at Length
 	}
-	runs := map[line][][2]Length{}
+	runs := map[line][][2]Vector{}
 	var lines []line
-	var out [][2]Vector
+	less := func(a, b Vector) int {
+		if a.X == b.X {
+			return cmp.Compare(a.Y, b.Y)
+		}
+		return cmp.Compare(a.X, b.X)
+	}
 	for _, s := range segments {
 		a, b := s[0], s[1]
+		if less(a, b) > 0 {
+			a, b = b, a
+		}
 		var k line
-		var lo, hi Length
-		switch {
-		case a.Y == b.Y:
-			k, lo, hi = line{false, a.Y}, min(a.X, b.X), max(a.X, b.X)
-		case a.X == b.X:
-			k, lo, hi = line{true, a.X}, min(a.Y, b.Y), max(a.Y, b.Y)
-		default:
-			out = append(out, s)
-			continue
+		if a.X == b.X {
+			k.vertical, k.at = true, a.X
+		} else {
+			k.slope = (b.Y - a.Y) / (b.X - a.X)
+			k.at = a.Y - k.slope*a.X
 		}
 		if runs[k] == nil {
 			lines = append(lines, k)
 		}
-		runs[k] = append(runs[k], [2]Length{lo, hi})
+		runs[k] = append(runs[k], [2]Vector{a, b})
 	}
 	slices.SortStableFunc(lines, func(a, b line) int {
 		if a.vertical != b.vertical {
@@ -262,28 +314,25 @@ func joinRuns(segments [][2]Vector) [][2]Vector {
 			}
 			return -1
 		}
+		if a.slope != b.slope {
+			return cmp.Compare(a.slope, b.slope)
+		}
 		return cmp.Compare(a.at, b.at)
 	})
+	var out [][2]Vector
 	for _, k := range lines {
 		spans := runs[k]
-		slices.SortFunc(spans, func(a, b [2]Length) int { return cmp.Compare(a[0], b[0]) })
+		slices.SortFunc(spans, func(a, b [2]Vector) int { return less(a[0], b[0]) })
 		cur := spans[0]
-		flush := func() {
-			if k.vertical {
-				out = append(out, [2]Vector{{k.at, cur[0]}, {k.at, cur[1]}})
-			} else {
-				out = append(out, [2]Vector{{cur[0], k.at}, {cur[1], k.at}})
-			}
-		}
 		for _, s := range spans[1:] {
-			if s[0] <= cur[1] {
-				cur[1] = max(cur[1], s[1])
-				continue
+			if less(s[0], cur[1]) > 0 {
+				out = append(out, cur)
+				cur = s
+			} else if less(s[1], cur[1]) > 0 {
+				cur[1] = s[1]
 			}
-			flush()
-			cur = s
 		}
-		flush()
+		out = append(out, cur)
 	}
 	return out
 }
@@ -315,11 +364,9 @@ func junctionsOf(original, joined [][2]Vector) []Vector {
 	return out
 }
 
-// onSegment reports whether p lies on the segment from a to b, which runs
-// along an axis
+// onSegment reports whether p lies between a and b on their line.
 func onSegment(p, a, b Vector) bool {
-	return a.X == b.X && p.X == a.X && min(a.Y, b.Y) <= p.Y && p.Y <= max(a.Y, b.Y) ||
-		a.Y == b.Y && p.Y == a.Y && min(a.X, b.X) <= p.X && p.X <= max(a.X, b.X)
+	return p.X >= min(a.X, b.X) && p.X <= max(a.X, b.X) && p.Y >= min(a.Y, b.Y) && p.Y <= max(a.Y, b.Y) && p.Sub(a).Cross(b.Sub(a)) == 0
 }
 
 // withoutNetLoops returns the graph without the edges of nets, see

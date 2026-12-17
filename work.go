@@ -326,6 +326,9 @@ func (graph *lgraph) Bounds() (min, max Vector) {
 		b.add(cluster.rect())
 	}
 	for _, edge := range graph.Edges {
+		if len(edge.Path) == 0 {
+			continue
+		}
 		for _, p := range edge.Path {
 			b.point(p)
 		}
