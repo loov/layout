@@ -150,11 +150,11 @@ func compact(l *Layout, grid compactGrid, free bool) {
 		simplify()
 		settle()
 		a := l.area()
-		d := defectsOf(l)
-		if a < best && !d.worse(base) {
-			best = a
-			base = d
-			return true
+		if a < best {
+			if d := defectsOf(l); !d.worse(base) {
+				best, base = a, d
+				return true
+			}
 		}
 		restoreLayout(l, saved)
 		return false
