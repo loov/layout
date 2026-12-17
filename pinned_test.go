@@ -92,3 +92,34 @@ func TestPinnedNamedPortsAndOrigin(t *testing.T) {
 		}
 	}
 }
+
+func TestPinnedPortFacesAway(t *testing.T) {
+	for name, run := range algorithms {
+		g := layout.NewGraph()
+		e := g.Edge("a", "b")
+		e.From.Pos, e.To.Pos = &layout.Vector{100, 100}, &layout.Vector{300, 100}
+		for _, n := range g.Nodes {
+			n.Shape, n.FixedSize, n.MinSize = layout.Box, true, layout.Vector{100, 100}
+			n.Ports = []layout.Port{{Name: "left", Side: layout.West, Offset: 10}, {Name: "right", Side: layout.East, Offset: 10}}
+		}
+		e.FromField, e.ToField = "left", "right"
+		l, err := run(g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := l.Edge(e).Path
+		if path[1].X >= 50 || path[len(path)-2].X <= 350 {
+			t.Errorf("%s: wrong approach in %v", name, path)
+		}
+		for a, b := range path.Segments() {
+			for _, box := range l.Nodes {
+				for i := 1; i < 100; i++ {
+					p := a.Add(b.Sub(a).Scale(layout.Length(i) / 100))
+					if p.X > box.Left() && p.X < box.Right() && p.Y > box.Top() && p.Y < box.Bottom() {
+						t.Fatalf("%s: %v crosses %v", name, path, box)
+					}
+				}
+			}
+		}
+	}
+}

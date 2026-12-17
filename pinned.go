@@ -4,8 +4,8 @@ import (
 	"slices"
 )
 
-// layoutPinned keeps node positions and gives edges without a path a
-// straight line, labels without a position the middle of their path.
+// layoutPinned keeps node positions, joins missing paths and places
+// labels without a position near the middle of their path.
 func layoutPinned(graph *lgraph) {
 	graph.resolveFields()
 	boxClusters(graph)
@@ -28,16 +28,52 @@ func layoutPinned(graph *lgraph) {
 				shift := pairs.shift(edge, 2*graph.EdgePadding)
 				from := edge.From.outlineAlong(edge.From.Center.Add(shift), edge.To.Center.Add(shift))
 				to := edge.To.outlineAlong(edge.To.Center.Add(shift), edge.From.Center.Add(shift))
-				edge.Path = Path{
-					graph.portPoint(edge.From, edge.FromField, edge.FromPort, from),
-					graph.portPoint(edge.To, edge.ToField, edge.ToPort, to),
+				from = graph.portPoint(edge.From, edge.FromField, edge.FromPort, from)
+				to = graph.portPoint(edge.To, edge.ToField, edge.ToPort, to)
+				edge.Path = Path{from}
+				if graph.Splines != SplinesLine {
+					if !edge.freeStart() {
+						edge.Path = append(edge.Path, graph.pinnedBends(edge.From, edge.FromPort, from, to)...)
+					}
+					if !edge.freeEnd() {
+						end := graph.pinnedBends(edge.To, edge.ToPort, to, from)
+						slices.Reverse(end)
+						edge.Path = append(edge.Path, end...)
+					}
 				}
+				edge.Path = append(edge.Path, to)
 			}
 		}
 		if edge.Label != "" && !given[edge] {
 			edge.LabelPos = edge.Path.middle().Add(Vector{edge.LabelRadius.X + graph.EdgePadding, 0})
 		}
 	}
+}
+
+// pinnedBends takes a port facing away from the destination around
+// the nearer corner and past its own node.
+func (graph *lgraph) pinnedBends(node *lnode, side Compass, p, q Vector) Path {
+	if side == Center || !node.rect().grow(-epsilon).hitBy(p, q) {
+		return nil
+	}
+	if side == CompassAuto {
+		side = boxSide(node, p)
+	}
+	d := compassDirs[fieldSide(side)]
+	out := Vector{Length(d[0]), Length(d[1])}
+	along := Vector{-out.Y, out.X}
+	if midpoint(p, q).Sub(node.Center).Dot(along) < 0 {
+		along = along.Scale(-1)
+	}
+	depth := reach(out, node.Radius) + graph.EdgePadding
+	width := reach(along, node.Radius) + graph.EdgePadding
+	corner := node.Center.Add(along.Scale(width))
+	first := node.Center.Add(out.Scale(depth))
+	bends := Path{first.Add(along.Scale(p.Sub(node.Center).Dot(along))), corner.Add(out.Scale(depth))}
+	if q.Sub(node.Center).Dot(along) < width {
+		bends = append(bends, corner.Sub(out.Scale(depth)))
+	}
+	return bends
 }
 
 // boxClusters boxes clusters around their nodes and nested clusters,
