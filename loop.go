@@ -32,7 +32,7 @@ func (loops *loopCount) next(edge *ledge) int {
 	return k
 }
 
-func loopPath(edge *ledge, width, height Length, k, n int) Path {
+func (graph *lgraph) loopPath(edge *ledge, width, height Length, k, n int) Path {
 	node := edge.From
 	right := node.Right() + width
 
@@ -57,7 +57,19 @@ func loopPath(edge *ledge, width, height Length, k, n int) Path {
 	if edge.ToPort != CompassAuto {
 		to = node.CompassPoint(edge.ToPort)
 	}
-	outward := func(p Vector) Vector {
+	outward := func(p Vector, port Compass) Vector {
+		if graph.Splines == SplinesOrtho {
+			switch fieldSide(port) {
+			case West:
+				return Vector{node.Left() - width, p.Y}
+			case North:
+				return Vector{p.X, node.Top() - height}
+			case South:
+				return Vector{p.X, node.Bottom() + height}
+			default:
+				return Vector{right, p.Y}
+			}
+		}
 		d := Vector{X: 1} // the center port leaves to the right
 		if p != node.Center {
 			d = p.Sub(node.Center).Unit()
@@ -74,11 +86,15 @@ func loopPath(edge *ledge, width, height Length, k, n int) Path {
 		return node.Center.Add(Vector{X: d.X * t, Y: d.Y * t})
 	}
 
-	a, b := outward(from), outward(to)
+	a, b := outward(from, edge.FromPort), outward(to, edge.ToPort)
 	if from == to {
 		// both ends on one port: split the loop sideways
 		d := a.Sub(from)
 		side := Vector{X: -d.Y / 2, Y: d.X / 2}
+		if graph.Splines == SplinesOrtho {
+			mid := midpoint(from, a)
+			return Path{from, a, a.Add(side), mid.Add(side), mid, to}
+		}
 		return []Vector{from, a.Add(side), a.Sub(side), to}
 	}
 	angle := func(p Vector) float64 {

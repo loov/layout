@@ -101,11 +101,19 @@ func TestPinnedLayoutsHonorPorts(t *testing.T) {
 }
 
 func TestSelfLoopsHonorPortsAndAvoidTheNode(t *testing.T) {
+	for _, splines := range []layout.Splines{"", layout.SplinesOrtho} {
+		testLoopPorts(t, splines)
+	}
+}
+
+func testLoopPorts(t *testing.T, splines layout.Splines) {
+	t.Helper()
 	ports := []layout.Compass{layout.CompassAuto, layout.North, layout.NorthEast, layout.East, layout.SouthEast, layout.South, layout.SouthWest, layout.West, layout.NorthWest}
 	for _, dir := range []layout.RankDir{layout.TopToBottom, layout.LeftToRight, layout.BottomToTop, layout.RightToLeft, "pinned"} {
 		for _, from := range ports {
 			for _, to := range ports {
 				g := layout.NewDigraph()
+				g.Splines = splines
 				e := g.Edge("a", "a")
 				e.From.Shape = layout.Box
 				e.FromPort, e.ToPort = from, to
@@ -128,6 +136,9 @@ func TestSelfLoopsHonorPortsAndAvoidTheNode(t *testing.T) {
 					t.Errorf("%s: end %v, want %v", name, path[len(path)-1], want)
 				}
 				for i := 0; i+1 < len(path); i++ {
+					if splines == layout.SplinesOrtho && path[i].X != path[i+1].X && path[i].Y != path[i+1].Y {
+						t.Errorf("%s: diagonal segment %d in %v", name, i, path)
+					}
 					for k := 1; k < 20; k++ {
 						f := layout.Length(k) / 20
 						d := path[i+1].Sub(path[i])
