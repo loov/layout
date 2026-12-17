@@ -247,6 +247,11 @@ func (c *hierComponent) placeLoop(edge *ledge, loops *loopCount) {
 func (c *hierComponent) assignPaths(edgePaths map[*hier.Edge]Path, byRank [][]*lnode) {
 	obstacles := newObstacles(byRank, c.graphdef.EdgePadding)
 	loops := countLoops(c.graphdef.Edges)
+	type flatPair struct {
+		a, b     *lnode
+		from, to Compass
+	}
+	flat := map[flatPair][]*ledge{}
 
 	for _, edge := range c.graphdef.Edges {
 		if edge.loop() {
@@ -300,10 +305,9 @@ func (c *hierComponent) assignPaths(edgePaths map[*hier.Edge]Path, byRank [][]*l
 			path[len(path)-1] = c.graphdef.fieldEnd(edge.To, edge.ToField, edge.ToPort, path[len(path)-2])
 		}
 		edge.turns = nil
-		if c.graphdef.Splines == SplinesOrtho && edge.flat {
-			if p, turns := c.flatPortPath(edge, path[0], path[len(path)-1]); p != nil {
-				path, edge.turns = p, turns
-			}
+		if c.graphdef.Splines == SplinesOrtho && edge.flat && edge.ported() {
+			key := flatPair{edge.From, edge.To, fieldSide(edge.FromPort), fieldSide(edge.ToPort)}
+			flat[key] = append(flat[key], edge)
 		}
 		if c.graphdef.Splines != SplinesOrtho && !edge.flat {
 			// around nodes once the ends are final, ports and fields
@@ -313,6 +317,26 @@ func (c *hierComponent) assignPaths(edgePaths map[*hier.Edge]Path, byRank [][]*l
 			path = routeAround(path, obstacles, edge.From, edge.To, c.graphdef.EdgePadding)
 		}
 		edge.Path = path
+	}
+
+	// Match the order of the free ends to the pins across the gap.
+	for pair, edges := range flat {
+		along := func(edge *ledge) Length {
+			p, side := edge.Path[0], pair.from
+			if side == CompassAuto {
+				p, side = edge.Path[len(edge.Path)-1], pair.to
+			}
+			if sideways(side) {
+				return p.Y
+			}
+			return p.X
+		}
+		slices.SortStableFunc(edges, func(a, b *ledge) int { return cmp.Compare(along(a), along(b)) })
+		for i, edge := range edges {
+			if path, turns := c.flatPortPath(edge, i, len(edges)); path != nil {
+				edge.Path, edge.turns = path, turns
+			}
+		}
 	}
 }
 

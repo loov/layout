@@ -387,34 +387,72 @@ func (c *hierComponent) leadOut(near, far *hier.Node, before bool) {
 // placeFeedback. Ends on the bottom and the top turn back up, or down,
 // between the nodes; ends on sides facing each other across the gap
 // between neighbors run across it.
-func (c *hierComponent) flatPortPath(edge *ledge, p0, p1 Vector) (Path, []int8) {
+func (c *hierComponent) flatPortPath(edge *ledge, lane, count int) (Path, []int8) {
+	p0, p1 := edge.Path[0], edge.Path[len(edge.Path)-1]
 	s0, s1 := fieldSide(edge.FromPort), fieldSide(edge.ToPort)
 	if edge.loop() || s0 == CompassAuto && s1 == CompassAuto {
 		return nil, nil
 	}
 	a, b := edge.From, edge.To
-	if s0 == CompassAuto {
+	pad := c.graphdef.EdgePadding
+	adjacent := posApart(c.hnode(a), c.hnode(b)) == 1
+	free := func(node, other *lnode, side Compass) (Vector, Compass) {
+		facing := side == East && other.Center.X < node.Center.X || side == West && other.Center.X > node.Center.X
+		if adjacent && facing {
+			y := node.Center.Y + centeredOffset(lane, count, min(c.laneSpacing(), 2*node.Radius.Y/Length(count+1)))
+			p := node.sideAt(y, other.Center.X)
+			return p, boxSide(node, p)
+		}
+		bottom := side != North
+		// A wider turn needs the outer end of the destination too.
+		k := count - lane - 1
+		if sideways(side) && node.Center.X < other.Center.X {
+			k = lane
+		}
+		x := node.Center.X + centeredOffset(k, count, min(c.graphdef.trackSpace(), 2*node.Radius.X/Length(count+1)))
+		p := node.outlineAt(x, bottom)
+		if bottom {
+			return p, South
+		}
+		return p, North
+	}
+	if edge.freeStart() {
+		p0, s0 = free(a, b, s1)
+	} else if s0 == CompassAuto {
 		s0 = boxSide(a, p0)
 	}
-	if s1 == CompassAuto {
+	if edge.freeEnd() {
+		p1, s1 = free(b, a, s0)
+	} else if s1 == CompassAuto {
 		s1 = boxSide(b, p1)
 	}
-	pad := c.graphdef.EdgePadding
 	step := func(p Vector, side Compass) Vector {
-		switch side {
-		case West:
-			p.X -= pad
-		case East:
-			p.X += pad
+		if sideways(side) {
+			k := count - lane - 1
+			if s0 == North || s1 == North {
+				k = lane
+			}
+			p.X += sideStep(side, k, pad, c.graphdef.trackSpace())
 		}
 		return p
 	}
-	// between the nodes along the rank
-	gap := (a.Right() + b.Left()) / 2
+	left, right := a, b
 	if b.Center.X < a.Center.X {
-		gap = (b.Right() + a.Left()) / 2
+		left, right = b, a
 	}
-
+	// For opposite fixed sides the vertical run needs a gap between
+	// neighbors even when the edge spans several nodes.
+	limit := right.Left()
+	if !adjacent {
+		h := c.hnode(left)
+		for _, n := range c.graph.ByRank[h.Rank][h.Pos+1:] {
+			if near := c.reverse[n.ID]; near != nil {
+				limit = near.Left()
+				break
+			}
+		}
+	}
+	gap := left.Right() + (limit-left.Right())*Length(lane+1)/Length(count+1)
 	below := s0 == South || s1 == South
 	above := s0 == North || s1 == North
 	switch {
@@ -427,7 +465,7 @@ func (c *hierComponent) flatPortPath(edge *ledge, p0, p1 Vector) (Path, []int8) 
 	case !below && !above:
 		facing := s0 == East && s1 == West && a.Center.X < b.Center.X ||
 			s0 == West && s1 == East && b.Center.X < a.Center.X
-		if facing && posApart(c.hnode(a), c.hnode(b)) == 1 {
+		if facing && adjacent {
 			return Path{p0, {gap, p0.Y}, {gap, p1.Y}, p1}, []int8{0, 0, 0}
 		}
 		below = true

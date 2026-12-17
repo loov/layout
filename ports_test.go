@@ -185,6 +185,14 @@ func TestFlatEdgeOnePort(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		p := l.Edge(e).Path
+		at, next, node := p[0], p[1], e.From
+		if !start {
+			at, next, node = p[len(p)-1], p[len(p)-2], e.To
+		}
+		if at != l.Node(node).CompassPoint(layout.North) || next.Y >= at.Y || next.X != at.X {
+			t.Errorf("north end on %v points the wrong way in %v", node, p)
+		}
 		if d := layout.Diagnose(l); d.EdgeThroughNode != 0 || d.Shafts != 0 {
 			t.Errorf("%v: %v", l.Edge(e).Path, d.Details)
 		}
@@ -234,6 +242,47 @@ func TestNamedPortLoop(t *testing.T) {
 			if a.X != b.X && a.Y != b.Y {
 				t.Errorf("%s: diagonal in %v", name, path)
 			}
+		}
+	}
+}
+
+func TestFlatSouthAvoidsMiddleNode(t *testing.T) {
+	for _, to := range []layout.Compass{layout.CompassAuto, layout.North} {
+		g := layout.NewDigraph()
+		g.Splines, g.Shape = layout.SplinesOrtho, layout.Box
+		g.Edge("a", "b")
+		g.Edge("b", "c")
+		e := g.Edge("a", "c")
+		e.FromPort, e.ToPort = layout.South, to
+		g.SameRank = [][]*layout.Node{g.Nodes}
+		l, err := layout.Hierarchical(g, layout.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := layout.Diagnose(l); d.EdgeThroughNode != 0 {
+			t.Errorf("%v: %v", l.Edge(e).Path, d.Details)
+		}
+	}
+}
+
+func TestFlatSidePortLanes(t *testing.T) {
+	for _, side := range []layout.Compass{layout.East, layout.West, layout.North, layout.South} {
+		g := layout.NewDigraph()
+		g.Splines, g.Shape = layout.SplinesOrtho, layout.Box
+		e := g.Edge("a", "b")
+		n := e.From
+		n.FixedSize, n.MinSize = true, layout.Vector{100, 100}
+		n.Ports = []layout.Port{{Name: "p", Side: side, Offset: 10}, {Name: "q", Side: side, Offset: 80}}
+		f := layout.NewEdge(n, e.To)
+		g.AddEdge(f)
+		e.FromField, f.FromField = "q", "p"
+		g.SameRank = [][]*layout.Node{g.Nodes}
+		l, err := layout.Hierarchical(g, layout.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := layout.Diagnose(l); d.EdgeOverlaps != 0 || d.EdgeCrossings != 0 {
+			t.Errorf("%s: %v %v %v", side, l.Edge(e).Path, l.Edge(f).Path, d.Details)
 		}
 	}
 }
