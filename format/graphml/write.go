@@ -7,9 +7,12 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"slices"
+	"strconv"
 
 	"github.com/loov/layout"
 	"github.com/loov/layout/format/internal/export"
+	"github.com/loov/layout/internal/draw"
 )
 
 // The ids of the keys Write declares and Convert fills in
@@ -21,6 +24,9 @@ const (
 	keyEdgeTooltip  = "d4"
 	keyNodeGraphics = "d5"
 	keyEdgeGraphics = "d6"
+	keySide         = "d7"
+	keyOffset       = "d8"
+	keyStub         = "d9"
 )
 
 // Write encodes the graphs as a single GraphML document.
@@ -39,6 +45,16 @@ func Write(out io.Writer, graphs ...*layout.Graph) error {
 
 		{For: "node", ID: keyNodeGraphics, YFilesType: "nodegraphics"},
 		{For: "edge", ID: keyEdgeGraphics, YFilesType: "edgegraphics"},
+	}
+
+	for _, g := range graphs {
+		if slices.ContainsFunc(g.Nodes, func(n *layout.Node) bool { return len(n.Ports) > 0 }) {
+			file.Key = append(file.Key,
+				Key{For: "port", ID: keySide, AttrName: "side", AttrType: "string"},
+				Key{For: "port", ID: keyOffset, AttrName: "offset", AttrType: "double"},
+				Key{For: "port", ID: keyStub, AttrName: "stub", AttrType: "double"})
+			break
+		}
 	}
 
 	enc := xml.NewEncoder(out)
@@ -72,6 +88,20 @@ func Convert(graph *layout.Graph) *Graph {
 		addAttr(&outnode.Attrs, keyNodeShape, string(shape))
 		addAttr(&outnode.Attrs, keyNodeTooltip, node.Tooltip)
 		addYedAttr(&outnode.Attrs, keyNodeGraphics, "y:ShapeNode", "y:NodeLabel", label)
+		for _, p := range node.Ports {
+			port := Port{Name: p.Name}
+			addAttr(&port.Attrs, keySide, string(p.Side))
+			addAttr(&port.Attrs, keyOffset, strconv.FormatFloat(float64(p.Offset), 'g', -1, 64))
+			if p.Stub != 0 {
+				addAttr(&port.Attrs, keyStub, strconv.FormatFloat(float64(p.Stub), 'g', -1, 64))
+			}
+			outnode.Port = append(outnode.Port, port)
+		}
+		if shape == layout.Record {
+			for _, name := range draw.ParseRecord(label, false).PortNames() {
+				outnode.Port = append(outnode.Port, Port{Name: name})
+			}
+		}
 		out.Node = append(out.Node, outnode)
 	}
 
@@ -79,6 +109,7 @@ func Convert(graph *layout.Graph) *Graph {
 		outedge := Edge{}
 		outedge.Source = id(edge.From)
 		outedge.Target = id(edge.To)
+		outedge.SourcePort, outedge.TargetPort = edge.FromField, edge.ToField
 		if directed := edgeDirected(edge); directed != graph.Directed {
 			outedge.Directed = &directed
 		}

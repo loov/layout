@@ -100,3 +100,27 @@ func TestNodeDefaultsAndIDs(t *testing.T) {
 		t.Fatalf("bad round trip %+v", gs[0])
 	}
 }
+
+func TestPorts(t *testing.T) {
+	g := layout.NewGraph()
+	e := g.Edge("a", "b")
+	e.From.Shape, e.From.Label = layout.Record, "<p> A|<q> B"
+	p := layout.Port{Name: "in", Side: layout.North, Offset: 10.25, Stub: 4}
+	e.To.Ports = []layout.Port{p}
+	e.FromField, e.ToField = "p", "in"
+	var buf bytes.Buffer
+	if err := Write(&buf, g); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), `<port name="p"`) {
+		t.Fatal(&buf)
+	}
+	gs, err := Parse(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := gs[0].Edges[0]
+	if got.FromField != "p" || got.ToField != "in" || len(got.From.Ports) != 0 || len(got.To.Ports) != 1 || got.To.Ports[0] != p {
+		t.Fatalf("ports lost on %v", got)
+	}
+}

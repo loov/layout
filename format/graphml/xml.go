@@ -63,7 +63,8 @@ type Node struct {
 // Port is a named attachment point on a node.
 type Port struct {
 	// XMLName xml.Name `xml:"port"`
-	Name string `xml:"name,attr"`
+	Name  string `xml:"name,attr"`
+	Attrs []Attr `xml:"data"`
 }
 
 // Edge is an <edge> element.

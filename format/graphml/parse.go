@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/loov/layout"
@@ -157,6 +158,30 @@ func convertGraph(graph *layout.Graph, src *Graph, keys *dataKeys, directed bool
 			}
 		}
 
+		for _, port := range srcnode.Port {
+			p := layout.Port{Name: port.Name}
+			for _, attr := range port.Attrs {
+				switch name := keys.names[attr.Key]; name {
+				case "side":
+					p.Side = layout.Compass(attrText(attr))
+				case "offset", "stub":
+					v, err := strconv.ParseFloat(attrText(attr), 64)
+					if err != nil {
+						return fmt.Errorf("port %q %s: %w", p.Name, name, err)
+					}
+					if name == "offset" {
+						p.Offset = layout.Length(v)
+					} else {
+						p.Stub = layout.Length(v)
+					}
+				}
+			}
+			// Record fields carry their own geometry.
+			if node.Shape != layout.Record || p.Side != layout.CompassAuto {
+				node.Ports = append(node.Ports, p)
+			}
+		}
+
 		for _, sub := range srcnode.Graph {
 			if err := convertGraph(graph, sub, keys, directed); err != nil {
 				return err
@@ -173,6 +198,7 @@ func convertGraph(graph *layout.Graph, src *Graph, keys *dataKeys, directed bool
 			return fmt.Errorf("graph %q: edge %d from %q to %q has an undeclared endpoint", src.ID, i, srcedge.Source, srcedge.Target)
 		}
 		edge := layout.NewEdge(from, to)
+		edge.FromField, edge.ToField = srcedge.SourcePort, srcedge.TargetPort
 		edge.Directed = directed
 		if srcedge.Directed != nil {
 			edge.Directed = *srcedge.Directed

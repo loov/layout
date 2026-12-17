@@ -109,6 +109,22 @@ func cleanRecordText(s string) (port, text string) {
 	return "", s
 }
 
+// PortNames returns the declared ports in record order.
+func (rec *Record) PortNames() []string {
+	var names []string
+	var collect func(*Record)
+	collect = func(r *Record) {
+		if r.Port != "" {
+			names = append(names, r.Port)
+		}
+		for _, f := range r.Fields {
+			collect(f)
+		}
+	}
+	collect(rec)
+	return names
+}
+
 // Field returns the field of rec whose port is named port, or nil
 func (rec *Record) Field(port string) *Record {
 	if rec.Port == port {
