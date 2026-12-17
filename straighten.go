@@ -15,13 +15,17 @@ import (
 func straightenNodes(graph *hier.Graph, graphdef *lgraph, route func()) {
 	st := &straightener{graph: graph, graphdef: graphdef, cell: float32(graphdef.cell().X)}
 
+	bends := st.countBends()
+	if bends == 0 {
+		return
+	}
+
 	// which ranks hold a real node; neighbors looks past the others
 	st.real = make([]bool, len(graph.ByRank))
 	for r, layer := range graph.ByRank {
 		st.real[r] = slices.ContainsFunc(layer, func(node *hier.Node) bool { return !node.Virtual })
 	}
 	wide := st.width()
-	bends := st.countBends()
 	crossings, overlaps := st.measure()
 
 	// the node of the last move kept; the nodes after it were tried
@@ -47,6 +51,9 @@ func straightenNodes(graph *hier.Graph, graphdef *lgraph, route func()) {
 				route()
 				if b := st.countBends(); b < bends {
 					if c, o := st.measure(); c <= crossings && o <= overlaps {
+						if b == 0 {
+							return
+						}
 						bends, crossings, overlaps = b, c, o
 						improved = true
 						last = idx
