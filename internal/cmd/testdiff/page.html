@@ -469,7 +469,7 @@ function statsBox(change, which) {
 	if (!stats) return null;
 	const box = document.createElement("div");
 	box.className = "stats";
-	box.title = Object.entries(stats).map(([k, v]) => `${k}=${v}`).join(" ");
+	box.title = (change.kind === "svg" ? "" : "Bends, length and crossings measure drawn cells. Other values, including score, measure the layout before text rendering.\n") + Object.entries(stats).map(([k, v]) => `${k}=${v}`).join(" ");
 	for (const [key, name, long] of STATS) {
 		if (!(key in stats)) continue;
 		const item = document.createElement("span");
@@ -914,9 +914,11 @@ const stripColors = text => text.replace(/\x1b\[[\d;]*[A-Za-z]/g, "");
 // the common East Asian wide and emoji ranges
 function wide(ch) {
 	const c = ch.codePointAt(0);
-	return c >= 0x1100 && c <= 0x115f || c >= 0x2e80 && c <= 0xa4cf || c >= 0xac00 && c <= 0xd7a3 ||
+	return c >= 0x1100 && c <= 0x115f || c >= 0x2e80 && c <= 0x303e || c >= 0x3041 && c <= 0x4dbf ||
+		c >= 0x4e00 && c <= 0xa4cf || c >= 0xac00 && c <= 0xd7a3 ||
 		c >= 0xf900 && c <= 0xfaff || c >= 0xfe30 && c <= 0xfe4f || c >= 0xff00 && c <= 0xff60 ||
-		c >= 0xffe0 && c <= 0xffe6 || c >= 0x1f300 && c <= 0x1faff || c >= 0x20000 && c <= 0x3fffd;
+		c >= 0xffe0 && c <= 0xffe6 || c >= 0x1f300 && c <= 0x1f64f ||
+		c >= 0x1f900 && c <= 0x1f9ff || c >= 0x20000 && c <= 0x3fffd;
 }
 
 // textSize returns the columns and rows of a text drawing, as testdiff
@@ -954,9 +956,13 @@ function textStats(text) {
 		if (!has(bottomLeft, at(y2, x))) return;
 		let x2 = x + 1;
 		while (has(horizontal, at(y2, x2))) x2++;
+		if (!has(bottomRight, at(y2, x2))) {
+			x2 = x + 1;
+			while (has(horizontal, at(y, x2))) x2++;
+		}
 		if (!has(bottomRight, at(y2, x2)) || !has(topRight, at(y, x2))) return;
 		for (let yy = y + 1; yy < y2; yy++) if (!has(vertical, at(yy, x2))) return;
-		// the top is not checked, as cluster labels sit on it
+		// cluster labels can sit on either horizontal side
 		const frame = has(dashed, at(y + 1, x)) || has(dashed, at(y2, x + 1));
 		for (let yy = y; yy <= y2; yy++) {
 			for (let xx = x; xx <= x2; xx++) {
