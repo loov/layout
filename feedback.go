@@ -379,9 +379,8 @@ func (c *hierComponent) leadOut(near, far *hier.Node, before bool) {
 }
 
 // flatPortPath returns the path of an edge along a rank from p0 to p1,
-// ends at ports on sides of its nodes, and which of its segments turn
-// back in a channel, see ledge.turns; nil when an end is free. An end on
-// the bottom leaves down into the channel below the rank and the edge
+// and which segments turn back in a channel, see ledge.turns. Both
+// ends free gives nil. A bottom port leads below the rank and the edge
 // comes back up there, one on the top likewise above, and ends on sides
 // along the rank step out first: so an edge between a node and its
 // feedback loop runs around the rank rather than through the nodes, see
@@ -390,10 +389,16 @@ func (c *hierComponent) leadOut(near, far *hier.Node, before bool) {
 // between neighbors run across it.
 func (c *hierComponent) flatPortPath(edge *ledge, p0, p1 Vector) (Path, []int8) {
 	s0, s1 := fieldSide(edge.FromPort), fieldSide(edge.ToPort)
-	if s0 == CompassAuto || s1 == CompassAuto || edge.loop() {
+	if edge.loop() || s0 == CompassAuto && s1 == CompassAuto {
 		return nil, nil
 	}
 	a, b := edge.From, edge.To
+	if s0 == CompassAuto {
+		s0 = boxSide(a, p0)
+	}
+	if s1 == CompassAuto {
+		s1 = boxSide(b, p1)
+	}
 	pad := c.graphdef.EdgePadding
 	step := func(p Vector, side Compass) Vector {
 		switch side {

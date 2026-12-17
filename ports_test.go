@@ -169,3 +169,24 @@ func TestSelfLoopLabelFollowsPortedLoop(t *testing.T) {
 		t.Fatalf("label at %v is not left of the node at %v", path.LabelCenter, node.Center)
 	}
 }
+
+func TestFlatEdgeOnePort(t *testing.T) {
+	for _, start := range []bool{true, false} {
+		g := layout.NewDigraph()
+		g.Splines, g.Shape = layout.SplinesOrtho, layout.Box
+		e := g.Edge("a", "b")
+		g.SameRank = [][]*layout.Node{g.Nodes}
+		if start {
+			e.FromPort = layout.North
+		} else {
+			e.ToPort = layout.North
+		}
+		l, err := layout.Hierarchical(g, layout.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := layout.Diagnose(l); d.EdgeThroughNode != 0 || d.Shafts != 0 {
+			t.Errorf("%v: %v", l.Edge(e).Path, d.Details)
+		}
+	}
+}
