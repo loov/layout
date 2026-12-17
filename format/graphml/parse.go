@@ -1,6 +1,7 @@
 package graphml
 
 import (
+	"bytes"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -40,13 +41,21 @@ func Parse(r io.Reader) ([]*layout.Graph, error) {
 	}
 
 	// data keys may use ids different from their attribute names
-	keyName := map[string]string{}
+	keys := dataKeys{names: make(map[string]string)}
 	for _, key := range file.Key {
 		name := key.AttrName
 		if name == "" {
 			name = key.ID
 		}
-		keyName[key.ID] = name
+		keys.names[key.ID] = name
+		if key.Default != nil {
+			if key.For == "node" || key.For == "all" || key.For == "" {
+				setNode(&keys.node, name, *key.Default)
+			}
+			if key.For == "edge" || key.For == "all" || key.For == "" {
+				setEdge(&keys.edge, name, *key.Default)
+			}
+		}
 	}
 
 	var graphs []*layout.Graph
@@ -57,7 +66,7 @@ func Parse(r io.Reader) ([]*layout.Graph, error) {
 		if err := declareNodes(graph, src); err != nil {
 			return nil, err
 		}
-		if err := convertGraph(graph, src, keyName, graph.Directed); err != nil {
+		if err := convertGraph(graph, src, &keys, graph.Directed); err != nil {
 			return nil, err
 		}
 		graphs = append(graphs, graph)
@@ -101,7 +110,33 @@ func declareNodes(graph *layout.Graph, src *Graph) error {
 	return nil
 }
 
-func convertGraph(graph *layout.Graph, src *Graph, keyName map[string]string, directed bool) error {
+type dataKeys struct {
+	names map[string]string
+	node  layout.Node
+	edge  layout.Edge
+}
+
+func setNode(node *layout.Node, name, value string) {
+	switch name {
+	case "label":
+		node.Label, node.NoLabel = value, value == ""
+	case "shape":
+		node.Shape = layout.Shape(value)
+	case "tooltip":
+		node.Tooltip = value
+	}
+}
+
+func setEdge(edge *layout.Edge, name, value string) {
+	switch name {
+	case "label":
+		edge.Label = value
+	case "tooltip":
+		edge.Tooltip = value
+	}
+}
+
+func convertGraph(graph *layout.Graph, src *Graph, keys *dataKeys, directed bool) error {
 	// a nested graph without edgedefault inherits the enclosing default
 	switch src.EdgeDefault {
 	case Directed, Undirected:
@@ -112,20 +147,18 @@ func convertGraph(graph *layout.Graph, src *Graph, keyName map[string]string, di
 	}
 	for _, srcnode := range src.Node {
 		node := graph.Node(srcnode.ID)
+		node.Label, node.NoLabel = keys.node.Label, keys.node.NoLabel
+		node.Shape, node.Tooltip = keys.node.Shape, keys.node.Tooltip
 		for _, attr := range srcnode.Attrs {
-			value := attrText(attr)
-			switch keyName[attr.Key] {
-			case "label":
-				node.Label = value
-			case "shape":
-				node.Shape = layout.Shape(value)
-			case "tooltip":
-				node.Tooltip = value
+			name := keys.names[attr.Key]
+			switch name {
+			case "label", "shape", "tooltip":
+				setNode(node, name, attrText(attr))
 			}
 		}
 
 		for _, sub := range srcnode.Graph {
-			if err := convertGraph(graph, sub, keyName, directed); err != nil {
+			if err := convertGraph(graph, sub, keys, directed); err != nil {
 				return err
 			}
 		}
@@ -144,13 +177,12 @@ func convertGraph(graph *layout.Graph, src *Graph, keyName map[string]string, di
 		if srcedge.Directed != nil {
 			edge.Directed = *srcedge.Directed
 		}
+		edge.Label, edge.Tooltip = keys.edge.Label, keys.edge.Tooltip
 		for _, attr := range srcedge.Attrs {
-			value := attrText(attr)
-			switch keyName[attr.Key] {
-			case "label":
-				edge.Label = value
-			case "tooltip":
-				edge.Tooltip = value
+			name := keys.names[attr.Key]
+			switch name {
+			case "label", "tooltip":
+				setEdge(edge, name, attrText(attr))
 			}
 		}
 
@@ -163,7 +195,7 @@ func convertGraph(graph *layout.Graph, src *Graph, keyName map[string]string, di
 // attrText returns the plain text of a data element, unescaping the inner xml
 func attrText(attr Attr) string {
 	var text strings.Builder
-	dec := xml.NewDecoder(strings.NewReader(string(attr.Value)))
+	dec := xml.NewDecoder(bytes.NewReader(attr.Value))
 	for {
 		tok, err := dec.Token()
 		if err != nil {

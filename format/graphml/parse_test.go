@@ -64,3 +64,19 @@ func TestNestedForwardReference(t *testing.T) {
 		t.Error("wrong target")
 	}
 }
+
+func TestDataDefaults(t *testing.T) {
+	gs, err := ParseString(`<graphml>
+    <key id="n" for="node" attr.name="label"><default>A &amp; B</default></key>
+    <key id="s" for="node" attr.name="shape"><default>box</default></key>
+    <key id="e" for="edge" attr.name="label"><default>E</default></key>
+    <graph><node id="a"/><node id="b"><data key="n"></data></node>
+    <edge source="a" target="b"/></graph></graphml>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := gs[0].Nodes[0], gs[0].Nodes[1]
+	if a.DefaultLabel() != "A & B" || a.Shape != "box" || b.DefaultLabel() != "" || gs[0].Edges[0].Label != "E" {
+		t.Fatal("data defaults or overrides lost")
+	}
+}

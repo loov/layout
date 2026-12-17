@@ -44,6 +44,8 @@ type Key struct {
 	AttrName string `xml:"attr.name,attr,omitempty"`
 	AttrType string `xml:"attr.type,attr,omitempty"`
 
+	Default *string `xml:"default,omitempty"`
+
 	YFilesType string `xml:"yfiles.type,attr,omitempty"`
 }
 
