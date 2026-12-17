@@ -36,8 +36,9 @@ type canvas struct {
 	// diamonds drawn with a point for each end, see nodeBox
 	pointed map[*layout.Node]bool
 	// no characters of Symbols for Legacy Computing, see Options
-	safe   bool
-	spread bool // edge ends on a side keep a cell apart where there is room
+	safe         bool
+	relaxCompass bool
+	spread       bool // edge ends on a side keep a cell apart where there is room
 	// palette holds the colors cells refer to by index, see color;
 	// colors finds the index of a color
 	palette []uint32

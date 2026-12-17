@@ -79,8 +79,8 @@ func searchFailures(l *layout.Layout, spread bool) []string {
 			id, merged := c.edgeOwner(edge)
 			last := len(cells) - 1
 			if !c.clear(cells, id, merged) || !c.onSide(cells[0], cells[1], edge.From) || !c.onSide(cells[last], cells[last-1], edge.To) {
-				starts := c.endCells(cells[0], cells[1], edge.From, edge.FromField)
-				goals := c.endCells(cells[last], cells[last-1], edge.To, edge.ToField)
+				starts := c.endCells(cells[0], cells[1], edge.From, edge.FromField, edge.FromPort)
+				goals := c.endCells(cells[last], cells[last-1], edge.To, edge.ToField, edge.ToPort)
 				if c.search(starts, goals, id) == nil {
 					failed = append(failed, fmt.Sprintf("%s->%s", edge.From.ID, edge.To.ID))
 				}

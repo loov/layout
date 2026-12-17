@@ -664,3 +664,26 @@ func TestCombiningLabel(t *testing.T) {
 		t.Fatalf("%v %q", err, b.String())
 	}
 }
+
+func TestFixedCompassEnd(t *testing.T) {
+	g := layout.NewDigraph()
+	g.Edge("a", "b").FromPort = layout.South
+	g.Edge("a", "c").FromPort = layout.South
+	l, err := layout.Hierarchical(g, layout.Options{ForText: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newCanvas(l, false)
+	paths := make([][]point, 2)
+	for i, e := range g.Edges {
+		paths[i] = c.edgeCells(e, l.Edges[i].Path)
+	}
+	want := paths[0][0]
+	c.spread = true
+	c.spreadSides(g.Edges, paths)
+	for _, p := range paths {
+		if p[0] != want {
+			t.Fatalf("moved compass point %v to %v", want, p[0])
+		}
+	}
+}

@@ -3,7 +3,9 @@
 // rasterized onto a character grid as horizontal and vertical runs, so
 // ortho splines look best; diagonal segments become staircases. Lay the
 // graph out with layout.Options.ForText, which places everything on the
-// character cells that text draws in.
+// character cells that text draws in. The writer keeps compass ends
+// fixed unless they force unrelated lines to share cells. Named ports
+// and fields stay fixed even then.
 package text
 
 import (
@@ -161,11 +163,34 @@ func better(a, b grid) bool {
 // drawGraph draws the graph on a canvas, before tidying; with spread,
 // edge ends on a side keep a cell apart where there is room
 func drawGraph(l *layout.Layout, spread, safe bool) *canvas {
+	c := routeGraph(l, spread, safe, false)
+	if c == nil {
+		return nil
+	}
+	if !slices.ContainsFunc(l.Graph.Edges, func(e *layout.Edge) bool { return e.FromPort != layout.CompassAuto || e.ToPort != layout.CompassAuto }) {
+		return c
+	}
+	for _, row := range c.rows {
+		for _, cell := range row {
+			if cell.heavy != 0 {
+				// Try moving compass ends only if a shared run hides a connection.
+				if other := routeGraph(l, spread, safe, true); better(other.rows, c.rows) {
+					return other
+				}
+				return c
+			}
+		}
+	}
+	return c
+}
+
+func routeGraph(l *layout.Layout, spread, safe, relax bool) *canvas {
 	graph := l.Graph
 	c := newCanvas(l, safe)
 	if c == nil {
 		return nil
 	}
+	c.relaxCompass = relax
 	c.spread = spread
 	for i, cluster := range graph.Clusters {
 		if !cluster.Invisible {

@@ -24,8 +24,8 @@ func (c *canvas) route(edge *layout.Edge, cells []point) []point {
 	if c.clear(cells, id, merged) && c.onSide(cells[0], cells[1], edge.From) && c.onSide(cells[last], cells[last-1], edge.To) {
 		return cells
 	}
-	starts := c.endCells(cells[0], cells[1], edge.From, edge.FromField)
-	goals := c.endCells(cells[last], cells[last-1], edge.To, edge.ToField)
+	starts := c.endCells(cells[0], cells[1], edge.From, edge.FromField, edge.FromPort)
+	goals := c.endCells(cells[last], cells[last-1], edge.To, edge.ToField, edge.ToPort)
 	if route := c.search(starts, goals, id); route != nil {
 		return route
 	}
@@ -149,13 +149,13 @@ type endCell struct {
 // endCells returns the cells on the sides of the box of node where an
 // edge can end instead of at end, toward next along the edge, the side it
 // is on first; only end itself for dots and fields
-func (c *canvas) endCells(end, next point, node *layout.Node, field string) []endCell {
+func (c *canvas) endCells(end, next point, node *layout.Node, field string, side layout.Compass) []endCell {
 	_, ok := c.boxes[node]
 	out := uint8(0)
 	if ok {
 		out = c.side(end, next, node)
 	}
-	if !ok || c.hasField(node, field) || c.l.Node(node).Shape == layout.PointShape {
+	if !ok || c.fixedEnd(node, field, side) || c.l.Node(node).Shape == layout.PointShape {
 		var cells []endCell
 		for _, dir := range []uint8{up, down, left, right} {
 			if out == 0 || dir == out {
@@ -434,7 +434,7 @@ func (c *canvas) reserve(edges []*layout.Edge, paths [][]point) {
 		}
 		path := paths[i]
 		last := len(paths[i]) - 1
-		ends := []bool{c.hasField(edge.From, edge.FromField), c.hasField(edge.To, edge.ToField)}
+		ends := []bool{c.fixedEnd(edge.From, edge.FromField, edge.FromPort), c.fixedEnd(edge.To, edge.ToField, edge.ToPort)}
 		markers := []bool{edge.ArrowTail.Drawn(), edge.HeadMarker().Drawn()}
 		for k, end := range []point{path[0], path[last]} {
 			next := path[1]

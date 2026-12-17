@@ -86,7 +86,7 @@ func (c *canvas) edgeCells(edge *layout.Edge, path layout.Path) []point {
 	c.atDot(cells, last, last-1, last-2, edge.To)
 	if edge.From == edge.To && c.loops[edge.From] == 1 &&
 		edge.FromPort == layout.CompassAuto && edge.ToPort == layout.CompassAuto &&
-		!c.hasField(edge.From, edge.FromField) && !c.hasField(edge.To, edge.ToField) {
+		!c.fixedEnd(edge.From, edge.FromField, edge.FromPort) && !c.fixedEnd(edge.To, edge.ToField, edge.ToPort) {
 		c.centerLoop(cells, path, edge.From)
 	}
 	return c.across(cells, edge.From, edge.To)
@@ -261,7 +261,7 @@ func (c *canvas) drawEdge(edge *layout.Edge, path layout.Path, cells []point) {
 			c.join(cells[last], edge.To)
 		}
 		headAtStart = ok && at == cells[0]
-		c.pin(at, edge.To, edge.ToField)
+		c.pin(at, edge.To, edge.ToField, edge.ToPort)
 	}
 	// A loop may start and end at one pin. Do not cover its arrow
 	// with the junction at its tail.
@@ -270,7 +270,7 @@ func (c *canvas) drawEdge(edge *layout.Edge, path layout.Path, cells []point) {
 		if !ok {
 			c.join(cells[0], edge.From)
 		}
-		c.pin(at, edge.From, edge.FromField)
+		c.pin(at, edge.From, edge.FromField, edge.FromPort)
 	}
 	if merged {
 		c.ended[cells[0]], c.ended[cells[last]] = true, true
@@ -279,8 +279,8 @@ func (c *canvas) drawEdge(edge *layout.Edge, path layout.Path, cells []point) {
 
 // pin marks the end of an edge at a field of node, which straightening
 // leaves in place
-func (c *canvas) pin(end point, node *layout.Node, field string) {
-	if p := c.at(end.X, end.Y); p != nil && c.hasField(node, field) {
+func (c *canvas) pin(end point, node *layout.Node, field string, side layout.Compass) {
+	if p := c.at(end.X, end.Y); p != nil && c.fixedEnd(node, field, side) {
 		p.style |= pinned
 	}
 }
@@ -364,7 +364,10 @@ func mergedEdges(l *layout.Layout) map[*layout.Edge]edgeID {
 	}
 	point := func(node *layout.Node) bool { return l.Node(node).Shape == layout.PointShape }
 	count := map[meet]int{}
-	for _, edge := range l.Graph.Edges {
+	for i, edge := range l.Graph.Edges {
+		if edge.Invisible || len(l.Edges[i].Path) < 2 {
+			continue
+		}
 		if edge.FromField != "" {
 			count[meet{node: edge.From, field: edge.FromField}]++
 		}
@@ -374,6 +377,9 @@ func mergedEdges(l *layout.Layout) map[*layout.Edge]edgeID {
 	}
 
 	meets := func(i int, edge *layout.Edge) []meet {
+		if edge.Invisible || len(l.Edges[i].Path) < 2 {
+			return nil
+		}
 		var out []meet
 		if m := l.Edges[i].Merged; !m.IsZero() {
 			out = append(out, meet{group: max(m.Start, m.End)})

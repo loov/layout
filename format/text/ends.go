@@ -127,8 +127,9 @@ func (c *canvas) endsOnSides(edges []*layout.Edge, paths [][]point) map[boxSide]
 			i, j, k int
 			node    *layout.Node
 			field   string
-		}{{0, 1, 2, edges[k].From, edges[k].FromField}, {last, last - 1, last - 2, edges[k].To, edges[k].ToField}} {
-			if c.hasField(e.node, e.field) {
+			side    layout.Compass
+		}{{0, 1, 2, edges[k].From, edges[k].FromField, edges[k].FromPort}, {last, last - 1, last - 2, edges[k].To, edges[k].ToField, edges[k].ToPort}} {
+			if c.fixedEnd(e.node, e.field, e.side) {
 				continue // the layout put it across from its field
 			}
 			for along := range 2 {
@@ -352,9 +353,12 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// hasField reports whether node has a port or record field named field,
+// fixedEnd reports whether a compass point, port or record field fixes the end,
 // see layout.Edge.FromField
-func (c *canvas) hasField(node *layout.Node, field string) bool {
+func (c *canvas) fixedEnd(node *layout.Node, field string, side layout.Compass) bool {
+	if !c.relaxCompass && side != layout.CompassAuto {
+		return true
+	}
 	if field == "" {
 		return false
 	}
