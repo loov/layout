@@ -20,6 +20,8 @@ func TestValidateNumbers(t *testing.T) {
 		"node size":     func(g *layout.Graph) { g.Nodes[0].MinSize.X = inf },
 		"node font":     func(g *layout.Graph) { g.Nodes[0].FontSize = nan },
 		"node line":     func(g *layout.Graph) { g.Nodes[0].LineWidth = inf },
+		"port offset":   func(g *layout.Graph) { g.Nodes[0].Ports = []layout.Port{{Offset: nan}} },
+		"port stub":     func(g *layout.Graph) { g.Nodes[0].Ports = []layout.Port{{Stub: inf}} },
 		"pinned center": func(g *layout.Graph) { g.Nodes[0].Pos = &layout.Vector{X: 0, Y: nan} },
 		"pinned path":   func(g *layout.Graph) { g.Edges[0].Pos = []layout.Vector{{0, 0}, {inf, 0}} },
 		"pinned label":  func(g *layout.Graph) { g.Edges[0].LabelPos = &layout.Vector{X: nan} },

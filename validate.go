@@ -36,6 +36,11 @@ func (graph *Graph) validate() error {
 			return fmt.Errorf("node %v: position %v is not finite", node, *node.Pos)
 		}
 
+		for _, port := range node.Ports {
+			if !finite(port.Offset, port.Stub) {
+				return fmt.Errorf("node %v: port %q offset or stub is not finite", node, port.Name)
+			}
+		}
 		known[node] = true
 	}
 
