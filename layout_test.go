@@ -20,3 +20,15 @@ func TestHierarchicalOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphEdgeLookup(t *testing.T) {
+	var g layout.Graph
+	e := g.Edge("a", "b")
+	if g.Edge("a", "b") != e || g.Edge("b", "a") == e || len(g.Edges) != 2 {
+		t.Fatal("unexpected edge lookup")
+	}
+	g.AddEdge(layout.NewEdge(e.From, e.To))
+	if g.Edge("a", "b") != e {
+		t.Fatal("expected first parallel edge")
+	}
+}

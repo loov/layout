@@ -97,15 +97,20 @@ func (graph *Graph) Node(id string) *Node {
 	return node
 }
 
-// Edge finds or creates new edge based on ids
+// Edge returns the first edge from one ID to another, creating it if needed.
+// It scans Edges when both nodes exist. For bulk construction with known
+// pairs, use AddEdge to skip the scan, setting Directed on each new edge.
 func (graph *Graph) Edge(from, to string) *Edge {
+	n := len(graph.Nodes)
 	source, target := graph.Node(from), graph.Node(to)
-	for _, edge := range graph.Edges {
-		if edge.From == source && edge.To == target {
-			return edge
+	if n == len(graph.Nodes) {
+		for _, edge := range graph.Edges {
+			if edge.From == source && edge.To == target {
+				return edge
+			}
 		}
-	}
 
+	}
 	edge := NewEdge(source, target)
 	edge.Directed = graph.Directed
 	graph.AddEdge(edge)
@@ -122,6 +127,9 @@ func (graph *Graph) AddNode(node *Node) bool {
 		_, found := graph.NodeByID[node.ID]
 		if found {
 			return false
+		}
+		if graph.NodeByID == nil {
+			graph.NodeByID = make(map[string]*Node)
 		}
 		graph.NodeByID[node.ID] = node
 	}

@@ -107,21 +107,21 @@ func (box ClusterBox) Size() Vector { return box.BottomRight.Sub(box.TopLeft) }
 
 // Node returns the box of a node of the graph.
 func (l *Layout) Node(node *Node) NodeBox {
-	return l.Nodes[find(l.nodeIndex, l.Graph.Nodes, node, "node "+node.String())]
+	return l.Nodes[find(l.nodeIndex, l.Graph.Nodes, node, func() string { return "node " + node.String() })]
 }
 
 // Edge returns the path of an edge of the graph.
 func (l *Layout) Edge(edge *Edge) EdgePath {
-	return l.Edges[find(l.edgeIndex, l.Graph.Edges, edge, "edge "+edge.String())]
+	return l.Edges[find(l.edgeIndex, l.Graph.Edges, edge, func() string { return "edge " + edge.String() })]
 }
 
 // Cluster returns the box of a cluster of the graph.
 func (l *Layout) Cluster(cluster *Cluster) ClusterBox {
-	return l.Clusters[find(l.clusterIndex, l.Graph.Clusters, cluster, "cluster "+cluster.ID)]
+	return l.Clusters[find(l.clusterIndex, l.Graph.Clusters, cluster, func() string { return "cluster " + cluster.ID })]
 }
 
 // find returns the index of item, using index when layout built one
-func find[T comparable](index map[T]int, items []T, item T, name string) int {
+func find[T comparable](index map[T]int, items []T, item T, name func() string) int {
 	if i, ok := index[item]; ok {
 		return i
 	}
@@ -132,7 +132,7 @@ func find[T comparable](index map[T]int, items []T, item T, name string) int {
 			}
 		}
 	}
-	panic("layout: " + name + " is not in the graph")
+	panic("layout: " + name() + " is not in the graph")
 }
 
 // indexOf maps each item to its position; a repeated item maps to the last
