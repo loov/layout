@@ -64,13 +64,13 @@ func (c *hierComponent) feedbackBands() []feedbackBand {
 	// the nets at the top and the bottom of each node, and where along
 	// the node they are
 	top, bottom := map[*lnode]*pinSide{}, map[*lnode]*pinSide{}
-	add := func(sides map[*lnode]*pinSide, node *lnode, field string) {
+	add := func(sides map[*lnode]*pinSide, node *lnode, field string, side Compass) {
 		s := sides[node]
 		if s == nil {
 			s = &pinSide{at: map[int][]Length{}}
 			sides[node] = s
 		}
-		n := nets[pinKey{node, field}]
+		n := nets[pin(node, field, side)]
 		if !slices.Contains(s.nets, n) {
 			s.nets = append(s.nets, n)
 		}
@@ -81,7 +81,7 @@ func (c *hierComponent) feedbackBands() []feedbackBand {
 		s.at[n] = append(s.at[n], x)
 	}
 	for _, edge := range c.graphdef.Edges {
-		if edge.loop() || edge.Net == "" {
+		if edge.loop() || !netEdge(&edge.Edge) {
 			continue
 		}
 		for _, end := range []struct {
@@ -91,9 +91,9 @@ func (c *hierComponent) feedbackBands() []feedbackBand {
 		}{{edge.From, edge.FromField, edge.FromPort}, {edge.To, edge.ToField, edge.ToPort}} {
 			switch fieldSide(end.port) {
 			case North:
-				add(top, end.node, end.field)
+				add(top, end.node, end.field, end.port)
 			case South:
-				add(bottom, end.node, end.field)
+				add(bottom, end.node, end.field, end.port)
 			}
 		}
 	}
@@ -252,45 +252,33 @@ func passedPorts(up, down *pinSide, nets []int, before bool) int {
 	return count
 }
 
-// pinKey is a port of a node, the field an end is at, "" for the node
 type pinKey struct {
-	node  *lnode
-	field string
+	node     *lnode
+	terminal port
 }
 
-// pinNets returns the net of each port that edges of nets end at, see
-// Edge.Net: the ports that they join, as a schematic joins pins
+func pin(node *lnode, field string, side Compass) pinKey {
+	return pinKey{node, terminal(node.def, field, side)}
+}
+
+// pinNets uses the same terminal identities as wire construction, in
+// the rank frame where the feedback pass sees the ports.
 func (c *hierComponent) pinNets() map[pinKey]int {
-	parent := map[pinKey]pinKey{}
-	var find func(p pinKey) pinKey
-	find = func(p pinKey) pinKey {
-		q, ok := parent[p]
-		if !ok || q == p {
-			parent[p] = p
-			return p
-		}
-		r := find(q)
-		parent[p] = r
-		return r
-	}
+	sets := portSets{}
 	var pins []pinKey
-	for _, edge := range c.graphdef.Edges {
-		if edge.Net == "" {
+	for _, e := range c.graphdef.Edges {
+		if !netEdge(&e.Edge) {
 			continue
 		}
-		a, b := pinKey{edge.From, edge.FromField}, pinKey{edge.To, edge.ToField}
-		for _, p := range []pinKey{a, b} {
-			if _, ok := parent[p]; !ok {
-				pins = append(pins, p)
-			}
-		}
-		parent[find(a)] = find(b)
+		a, b := pin(e.From, e.FromField, e.FromPort), pin(e.To, e.ToField, e.ToPort)
+		sets.join(a.terminal, b.terminal)
+		pins = append(pins, a, b)
 	}
-	ids := map[pinKey]int{}
+	ids := map[port]int{}
 	nets := map[pinKey]int{}
 	for _, p := range pins {
-		r := find(p)
-		if _, ok := ids[r]; !ok {
+		r := sets.root(p.terminal)
+		if ids[r] == 0 {
 			ids[r] = len(ids) + 1
 		}
 		nets[p] = ids[r]

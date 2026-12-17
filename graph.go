@@ -22,8 +22,9 @@ type Graph struct {
 	// side before they reach it, so that a node needs room for one end a
 	// side. Only edges that look the same merge, and an edge merges at
 	// its start or its end, not both, so that the lines can't be read as
-	// edges that aren't there. Ends at ports and edges with labels stay
-	// apart. DOT calls this concentrate.
+	// edges that aren't there. Explicit compass points, fixed ports and labeled
+	// edges stay apart. Ends on the same record field can share a run
+	// when the router chooses their side. DOT calls this concentrate.
 	MergeEdges bool
 
 	// MeasureText returns the width of a single line of text in the

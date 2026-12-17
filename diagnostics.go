@@ -211,7 +211,7 @@ func (d *diagnosis) drawn(edge *ledge) Path {
 // wires measures the wires of the layout as trees, and notes which edges
 // are part of one, see Diagnostics
 func (d *diagnosis) wires(l *Layout) {
-	ids := wireIDs(l.Graph.Edges)
+	ids := l.Graph.wireIDs()
 	d.wire, d.trees = map[*ledge]int{}, map[int]bool{}
 	seen := map[int]bool{}
 	for i, edge := range d.graph.Edges {

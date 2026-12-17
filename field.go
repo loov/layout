@@ -7,31 +7,42 @@ import (
 	"github.com/loov/layout/internal/hier"
 )
 
+// fieldName resolves named attachments before deciding which connections
+// are redundant. A missing field leaves the end free.
+func (graph *Graph) fieldName(node *Node, field string) string {
+	if field == "" {
+		return ""
+	}
+	if _, ok := node.port(field); ok {
+		return field
+	}
+	label := node.DefaultLabel()
+	if rec, ok := draw.TableRecord(label, graph.RankDir.Sideways()); ok {
+		label = rec
+	} else if node.Shape != Record && !(node.Shape == Auto && graph.Shape == Record) {
+		return ""
+	}
+	if draw.ParseRecord(label, graph.RankDir.Sideways()).Field(field) == nil {
+		return ""
+	}
+	return field
+}
+
 // resolveFields leaves the ends of edges at fields that their nodes don't
 // have free, see Edge.FromField. A field on a loop has no other node
 // to face, so take the side across which a record splits.
 func (graph *lgraph) resolveFields() {
-	has := func(node *lnode, field string) bool {
-		if _, ok := node.port(field); ok {
-			return true
-		}
-		if field == "" || node.Shape != Record {
-			return false
-		}
-		return draw.ParseRecord(node.DefaultLabel(), graph.RankDir.Sideways()).Field(field) != nil
-	}
-
 	loopSide := North
 	if graph.RankDir.Sideways() {
 		loopSide = West
 	}
 	for _, edge := range graph.Edges {
-		if !has(edge.From, edge.FromField) {
+		if graph.fieldName(edge.From.def, edge.FromField) == "" {
 			edge.FromField = ""
 		} else if edge.loop() && edge.FromPort == CompassAuto {
 			edge.FromPort = loopSide
 		}
-		if !has(edge.To, edge.ToField) {
+		if graph.fieldName(edge.To.def, edge.ToField) == "" {
 			edge.ToField = ""
 		} else if edge.loop() && edge.ToPort == CompassAuto {
 			edge.ToPort = loopSide

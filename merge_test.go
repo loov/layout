@@ -48,3 +48,23 @@ func TestMergeEdges(t *testing.T) {
 		t.Errorf("c -> f and g -> f: %v %v, want one end group", m, merged(gf))
 	}
 }
+
+func TestMergeAppearance(t *testing.T) {
+	g := layout.NewGraph()
+	g.Splines = layout.SplinesOrtho
+	g.MergeEdges = true
+	a := g.Edge("a", "b")
+	a.Directed = true
+	b := g.Edge("a", "c")
+	b.ArrowHead = layout.ArrowNormal
+	c := g.Edge("a", "d")
+	d := g.Edge("a", "e")
+	d.TailLabel = "tail"
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Edge(a).Merged.Start == 0 || l.Edge(a).Merged != l.Edge(b).Merged || !l.Edge(c).Merged.IsZero() || !l.Edge(d).Merged.IsZero() {
+		t.Fatal(l.Edges)
+	}
+}

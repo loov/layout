@@ -24,7 +24,7 @@ func (c *hierComponent) netStars() {
 	var keys []star
 	for _, edge := range c.graphdef.Edges {
 		from, to := c.hends(edge)
-		if edge.Net == "" || edge.loop() || edge.Label != "" {
+		if !netEdge(&edge.Edge) || edge.loop() || edge.hasLabel() {
 			continue
 		}
 		below := from.Rank < to.Rank
@@ -136,7 +136,7 @@ func (l *Layout) finishWires() {
 	if !slices.ContainsFunc(l.Graph.Edges, netEdge) {
 		return
 	}
-	ids := wireIDs(l.Graph.Edges)
+	ids := l.Graph.wireIDs()
 	groups := make(map[int][]int)
 	var order []int
 	for i, id := range ids {
@@ -220,6 +220,19 @@ func appendRuns(out [][2]Vector, path Path) [][2]Vector {
 type port struct {
 	node  *Node
 	field string
+	side  Compass
+}
+
+// A named pin is the same terminal from every approach. On a node
+// without a named pin, explicit compass points are distinct terminals.
+func terminal(node *Node, field string, side Compass) port {
+	if field != "" {
+		side = CompassAuto
+	}
+	return port{node, field, side}
+}
+func (g *Graph) terminals(e *Edge) (port, port) {
+	return terminal(e.From, g.fieldName(e.From, e.FromField), e.FromPort), terminal(e.To, g.fieldName(e.To, e.ToField), e.ToPort)
 }
 
 // portSets holds the ports that edges of nets join, as sets that each
@@ -237,8 +250,8 @@ func (s portSets) root(p port) port {
 }
 
 // join joins the ports of the ends of edge, false when they already are
-func (s portSets) join(edge *Edge) bool {
-	a, b := s.root(port{edge.From, edge.FromField}), s.root(port{edge.To, edge.ToField})
+func (s portSets) join(a, b port) bool {
+	a, b = s.root(a), s.root(b)
 	if a == b {
 		return false
 	}
@@ -252,11 +265,12 @@ func netEdge(edge *Edge) bool { return edge.Net != "" && !edge.Invisible }
 // wireIDs returns for each edge which wire it is part of, the index of
 // the first edge of the wire, or -1 for an edge of no net: edges of nets
 // that share a port are one wire
-func wireIDs(edges []*Edge) []int {
+func (graph *Graph) wireIDs() []int {
+	edges := graph.Edges
 	sets := portSets{}
 	for _, edge := range edges {
 		if netEdge(edge) {
-			sets.join(edge)
+			sets.join(graph.terminals(edge))
 		}
 	}
 	first := map[port]int{}
@@ -266,7 +280,8 @@ func wireIDs(edges []*Edge) []int {
 		if !netEdge(edge) {
 			continue
 		}
-		r := sets.root(port{edge.From, edge.FromField})
+		a, _ := graph.terminals(edge)
+		r := sets.root(a)
 		if _, ok := first[r]; !ok {
 			first[r] = i
 		}
@@ -381,7 +396,7 @@ func drawingEdges(graph *Graph) (*Graph, map[int]int) {
 			first[e] = i
 		}
 		if netEdge(e) {
-			if sets.join(e) {
+			if sets.join(graph.terminals(e)) {
 				continue
 			}
 			j = -1

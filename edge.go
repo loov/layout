@@ -31,10 +31,11 @@ type Edge struct {
 	// same node, field and compass point, run as one line, which branches
 	// off to their ends, with a dot where it branches, see
 	// Layout.Junctions. Edges to the same port draw once. Ports that edges
-	// of nets join are one wire whatever their Net: an edge between ports
+	// of nets join are one wire whatever their Net. A named field or
+	// port is one terminal from any side. Without a name, each compass
+	// point is a separate terminal. In particular, an edge between ports
 	// that the edges before it already join, a repeated one too, is left
-	// out with no Path, as its wire would run twice. For ranking and
-	// ordering they are edges as any other. Edges along a rank and labels
+	// out of layout with no Path, as its wire would run twice. Edges along a rank and labels
 	// stay apart.
 	Net string
 	// ArrowHead and ArrowTail select the markers at the To and From ends
@@ -74,6 +75,10 @@ func NewEdge(from, to *Node) *Edge {
 	edge.Weight = 1.0
 	edge.LineWidth = Point
 	return edge
+}
+
+func (edge *Edge) hasLabel() bool {
+	return edge.Label != "" || edge.HeadLabel != "" || edge.TailLabel != ""
 }
 
 // HeadMarker returns the marker at the head of the edge: ArrowHead, or

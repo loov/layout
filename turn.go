@@ -126,7 +126,7 @@ func turnNodes(graph *Graph, opts Options) (map[*Node]Orientation, error) {
 // turnNeighbors returns for each node that may turn the others on its
 // wires that may turn, but not those that hang from a port, see pickTurns.
 func turnNeighbors(graph *Graph, hanging map[*Node]bool) map[*Node][]*Node {
-	ids := wireIDs(graph.Edges)
+	ids := graph.wireIDs()
 	onWire := map[int][]*Node{}
 	for i, edge := range graph.Edges {
 		if ids[i] < 0 {
@@ -214,8 +214,9 @@ func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hangi
 	all := map[port]bool{}
 	for _, edge := range l.Graph.Edges {
 		if netEdge(edge) {
-			sets.join(edge)
-			all[port{edge.From, edge.FromField}], all[port{edge.To, edge.ToField}] = true, true
+			a, b := l.Graph.terminals(edge)
+			sets.join(a, b)
+			all[a], all[b] = true, true
 		}
 	}
 	pins := map[port]int{}
@@ -229,7 +230,7 @@ func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hangi
 	for _, node := range turnable {
 		center := l.Node(node).Center
 		hangs := hangingPort(l.Graph, node, fields[node])
-		r := sets.root(port{node, hangs})
+		r := sets.root(port{node: node, field: hangs})
 		if n := pins[r]; hangs != "" && n > 0 && n < 3 {
 			hangs = "" // nothing to hang across but the wire to it
 		}
@@ -278,7 +279,7 @@ func hangSideways(l *Layout, turnable []*Node, fields map[*Node][]string, sets p
 	parts := map[port][]*Node{}
 	for _, node := range turnable {
 		hangs := hangingPort(l.Graph, node, fields[node])
-		if r := sets.root(port{node, hangs}); hangs != "" && pins[r] >= 3 {
+		if r := sets.root(port{node: node, field: hangs}); hangs != "" && pins[r] >= 3 {
 			parts[r] = append(parts[r], node)
 		}
 	}

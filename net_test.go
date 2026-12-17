@@ -268,3 +268,29 @@ func TestOmittedNetDiagnostics(t *testing.T) {
 		t.Fatalf("suppressed connection changed drawing: %v %v, %v %v", minA, minB, x, y)
 	}
 }
+
+func TestResolvedNetPorts(t *testing.T) {
+	g := layout.NewGraph()
+	g.Splines = layout.SplinesOrtho
+	a := g.Edge("a", "b")
+	a.Net = "x"
+	a.FromField = "missing"
+	b := layout.NewEdge(a.From, a.To)
+	b.Net = "x"
+	g.AddEdge(b)
+	hidden := g.Edge("a", "c")
+	hidden.Net = "x"
+	hidden.Invisible = true
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Edge(b).Path) > 0 || !l.Edge(a).Merged.IsZero() {
+		t.Fatal(l.Edges)
+	}
+	a.FromPort, b.FromPort = layout.East, layout.West
+	l, err = layout.Hierarchical(g, layout.Options{})
+	if err != nil || len(l.Edge(b).Path) < 2 {
+		t.Fatalf("%v %v", l, err)
+	}
+}

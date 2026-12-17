@@ -1329,10 +1329,10 @@ func mergeEdges(merged map[*ledge][2]int, edges []*ledge, rank func(*lnode) int)
 	count := map[group]int{}
 	for _, e := range edges {
 		from, to := rank(e.From), rank(e.To)
-		if from == to || e.Label != "" {
+		if from == to || e.Invisible || e.hasLabel() {
 			continue
 		}
-		l := look{head: e.ArrowHead, tail: e.ArrowTail, style: e.LineStyle, width: e.LineWidth}
+		l := look{head: e.HeadMarker(), tail: e.ArrowTail, style: e.LineStyle, width: e.LineWidth}
 		if e.LineColor != nil {
 			r, g, b, a := e.LineColor.RGBA8()
 			l.color = [5]uint8{r, g, b, a, 1}

@@ -169,7 +169,7 @@ func clearMarkedEnds(l *Layout) {
 	for i, marked := range l.Graph.Edges {
 		path := l.Edges[i].Path
 		n := len(path)
-		if marked.Net == "" || !marked.HeadMarker().Drawn() || n < 2 {
+		if !netEdge(marked) || !marked.HeadMarker().Drawn() || n < 2 {
 			continue
 		}
 		end, from := path[n-1], path[n-2]
@@ -181,7 +181,7 @@ func clearMarkedEnds(l *Layout) {
 		for j, edge := range l.Graph.Edges {
 			p := l.Edges[j].Path
 			m := len(p)
-			if j == i || edge.Net == "" || m < 4 || p[m-1] != end {
+			if j == i || !netEdge(edge) || m < 4 || p[m-1] != end {
 				continue
 			}
 			// p joins the run of marked at p[m-2], across it from p[m-3],
@@ -228,7 +228,7 @@ func liftRuns(l *Layout, free bool) {
 	}
 	// a part takes a row past a run it hangs off, so its jog is longer
 	limit := l.Graph.NodePadding + 2*l.Graph.EdgePadding
-	ids := wireIDs(l.Graph.Edges)
+	ids := l.Graph.wireIDs()
 	best, base := l.area(), Diagnose(l).Score()
 	for i := range l.Graph.Edges {
 		for _, start := range []bool{false, true} {
@@ -300,7 +300,7 @@ func moveRun(l *Layout, ids []int, wire int, a, b Vector, m Vector, free bool) b
 	// the parts that hang off the run, by their ends on it
 	fields := map[*Node][]string{} // see hangingPort
 	for _, edge := range l.Graph.Edges {
-		if edge.From != edge.To {
+		if !edge.Invisible && edge.From != edge.To {
 			fields[edge.From] = append(fields[edge.From], edge.FromField)
 			fields[edge.To] = append(fields[edge.To], edge.ToField)
 		}
