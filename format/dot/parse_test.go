@@ -587,3 +587,24 @@ func BenchmarkTablePorts(b *testing.B) {
 		}
 	}
 }
+
+func TestPortPrecedence(t *testing.T) {
+	for _, tt := range []struct {
+		src, field string
+		side       layout.Compass
+	}{
+		{`strict digraph {a [shape=record,label="<x> x|<y> y"];a:x -> b; a:y:n -> b}`, "y", layout.North},
+		{`strict graph {a [shape=record,label="<x> x|<y> y"];a:x -- b; b -- a:y}`, "y", ""},
+		{`strict graph {a [shape=record,label="<x> x|<y> y"];a:x -- b; b -- a [headport="y:e"]}`, "y", layout.East},
+		{`digraph {a [shape=record,label="<x> x|<y> y"];edge [tailport=x]; a:y:n -> b}`, "y", layout.North},
+		{`digraph {a [shape=record,label="<x> x|<y> y"];edge [tailport=x]; a:y:n -> b [tailport="x:w"]}`, "x", layout.West},
+	} {
+		gs, err := ParseString(tt.src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e := gs[0].Edges[0]; e.FromField != tt.field || e.FromPort != tt.side {
+			t.Errorf("%s resolved to %q:%q", tt.src, e.FromField, e.FromPort)
+		}
+	}
+}

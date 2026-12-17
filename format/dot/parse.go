@@ -613,23 +613,33 @@ func (context *parserContext) parseNode(src *ast.NodeStmt) {
 
 func (context *parserContext) parseEdge(edgeStmt *ast.EdgeStmt) {
 	sources := context.ensureVertex(edgeStmt.From)
-	sourceField, sourcePort := vertexPort(edgeStmt.From)
+	sourcePort := vertexPort(edgeStmt.From)
 	to := edgeStmt.To
 	for to != nil {
 		targets := context.ensureVertex(to.Vertex)
-		targetField, targetPort := vertexPort(to.Vertex)
+		targetPort := vertexPort(to.Vertex)
+		// Endpoint ports override inherited defaults. Explicit attributes
+		// on this statement take precedence over both.
+		attrs := edgeStmt.Attrs
+		if sourcePort != "" || targetPort != "" {
+			var ports []*ast.Attr
+			if sourcePort != "" {
+				ports = append(ports, &ast.Attr{Key: "tailport", Val: sourcePort})
+			}
+			if targetPort != "" {
+				ports = append(ports, &ast.Attr{Key: "headport", Val: targetPort})
+			}
+			attrs = append(ports, attrs...)
+		}
 		for _, source := range sources {
 			for _, target := range targets {
-				if context.mergeStrict(source, target, sourcePort, targetPort, edgeStmt.Attrs) {
+				if context.mergeStrict(source, target, attrs) {
 					continue
 				}
 				edge := layout.NewEdge(source, target)
 
 				edge.Directed = to.Directed
-				edge.FromPort, edge.FromField = sourcePort, sourceField
-				edge.ToPort, edge.ToField = targetPort, targetField
-
-				attrs := slices.Concat(context.edgeAttrs, edgeStmt.Attrs)
+				attrs := slices.Concat(context.edgeAttrs, attrs)
 				applyEdgeAttrs(context.Graph.ID, edge, attrs)
 				if context.strict != nil {
 					context.strict[[2]*layout.Node{source, target}] = &strictEdge{edge, attrs}
@@ -640,7 +650,7 @@ func (context *parserContext) parseEdge(edgeStmt *ast.EdgeStmt) {
 		}
 
 		sources = targets
-		sourceField, sourcePort = targetField, targetPort
+		sourcePort = targetPort
 		to = to.To
 	}
 }
@@ -649,20 +659,24 @@ func (context *parserContext) parseEdge(edgeStmt *ast.EdgeStmt) {
 // the existing edge between them in a strict graph, in either direction
 // when undirected. It reports whether there was one. As in Graphviz, the
 // statement's attributes apply but defaults set since do not.
-func (context *parserContext) mergeStrict(source, target *layout.Node, sourcePort, targetPort layout.Compass, attrs []*ast.Attr) bool {
+func (context *parserContext) mergeStrict(source, target *layout.Node, attrs []*ast.Attr) bool {
 	prev, ok := context.strict[[2]*layout.Node{source, target}]
 	if !ok && !context.Graph.Directed {
 		prev, ok = context.strict[[2]*layout.Node{target, source}]
-		sourcePort, targetPort = targetPort, sourcePort
+		if ok {
+			attrs = slices.Clone(attrs)
+			for i, attr := range attrs {
+				switch attr.Key {
+				case "headport":
+					attrs[i] = &ast.Attr{Key: "tailport", Val: attr.Val}
+				case "tailport":
+					attrs[i] = &ast.Attr{Key: "headport", Val: attr.Val}
+				}
+			}
+		}
 	}
 	if !ok {
 		return false
-	}
-	if sourcePort != layout.CompassAuto {
-		prev.edge.FromPort = sourcePort
-	}
-	if targetPort != layout.CompassAuto {
-		prev.edge.ToPort = targetPort
 	}
 	prev.attrs = append(prev.attrs, attrs...)
 	applyEdgeAttrs(context.Graph.ID, prev.edge, prev.attrs)
@@ -671,16 +685,16 @@ func (context *parserContext) mergeStrict(source, target *layout.Node, sourcePor
 
 // vertexPort returns the field and the compass point of the port of a
 // node vertex, see parsePort
-func vertexPort(v ast.Vertex) (string, layout.Compass) {
+func vertexPort(v ast.Vertex) string {
 	node, ok := v.(*ast.Node)
 	if !ok || node.Port == nil {
-		return "", layout.CompassAuto
+		return ""
 	}
 	port := unquote(node.Port.ID)
 	if node.Port.CompassPoint != ast.CompassPointNone {
 		port += ":" + node.Port.CompassPoint.String()
 	}
-	return parsePort(strings.TrimPrefix(port, ":"))
+	return strings.TrimPrefix(port, ":")
 }
 
 // parseTurns reads the turns a node allows, see layout.Node.Turns, as a
