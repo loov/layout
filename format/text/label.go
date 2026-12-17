@@ -43,9 +43,10 @@ func (c *canvas) edgeText(edge *layout.Edge, lines []draw.Line, x, y, w int) {
 	label := edgeID(len(c.owners) - 1)
 	for k, line := range lines {
 		// within the block of the lines, as there is no box
-		at := x + int(line.Align.Offset(float64(w), float64(draw.Columns(line.Text))))
+		width := draw.Columns(line.Text)
+		at := x + int(line.Align.Offset(float64(w), float64(width)))
 		c.text(at, y+k, line.Text)
-		for col := at; col < at+draw.Columns(line.Text); col++ {
+		for col := at; col < at+width; col++ {
 			if p := c.at(col, y+k); p != nil {
 				p.text = label
 			}
