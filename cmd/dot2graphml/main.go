@@ -24,6 +24,10 @@ var (
 func main() {
 	flag.Parse()
 	args := flag.Args()
+	if len(args) > 2 {
+		fmt.Fprintln(os.Stderr, "too many arguments, expected input and optional output")
+		os.Exit(1)
+	}
 
 	var graphs []*layout.Graph
 	var err error

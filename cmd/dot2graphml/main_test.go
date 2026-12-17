@@ -44,6 +44,7 @@ func TestErrorsAreReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ args, stdin, want string }{
+		{"dot2graphml a b c", "", "too many arguments"},
 		{"dot2graphml", "digraph {", "failed to parse input: "},
 		{"dot2graphml " + missing + ".dot", "", "failed to parse input: "},
 		{"dot2graphml " + valid + " " + missing + "/out.graphml", "", "failed to create " + missing + "/out.graphml: "},

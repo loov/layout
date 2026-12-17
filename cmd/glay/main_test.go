@@ -81,3 +81,33 @@ func TestInvalidTextOptionsFailForEveryFormat(t *testing.T) {
 		}
 	}
 }
+
+func TestConflictingFiles(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "in.dot")
+	alias := filepath.Join(dir, "alias.dot")
+	output := filepath.Join(dir, "out.dot")
+	const original = "digraph {a}"
+	if err := os.WriteFile(input, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(input, alias); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"-cpuprofile", input, input}, {"-memprofile", alias, input},
+		{"-cpuprofile", output, "-memprofile", output, input},
+		{"-memprofile", output, input, output},
+		{input, alias, output}, {"-o", output, input, alias},
+	} {
+		if out, err := glay(t, args...); err == nil {
+			t.Errorf("%v succeeded: %.60s", args, out)
+		}
+		if data, err := os.ReadFile(input); err != nil || string(data) != original {
+			t.Fatalf("%v changed input: %v", args, err)
+		}
+		if _, err := os.Stat(output); !os.IsNotExist(err) {
+			t.Fatalf("%v created output", args)
+		}
+	}
+}

@@ -67,6 +67,9 @@ func main() {
 // run does the work of main, returning instead of exiting so that the
 // profiles are written and the files closed
 func run() (err error) {
+	if flag.NArg() > 2 || *outfile != "" && flag.NArg() > 1 {
+		return errors.New("too many arguments")
+	}
 	input := flag.Arg(0)
 	output := *outfile
 	if output == "" {
@@ -107,6 +110,18 @@ func run() (err error) {
 		write = func(w io.Writer, l *layout.Layout) error { return text.WriteColor(w, l, textOpts) }
 	default:
 		return fmt.Errorf("unknown output format %q", outFormat)
+	}
+
+	paths := []string{input, output, *cpuprofile, *memprofile}
+	for i := 2; i < len(paths); i++ {
+		if paths[i] == "" {
+			continue
+		}
+		for j, other := range paths[:i] {
+			if other != "" && !(j == 0 && input == "-") && sameFile(paths[i], other) {
+				return fmt.Errorf("profile %q conflicts with %q", paths[i], other)
+			}
+		}
 	}
 
 	if *cpuprofile != "" {
@@ -210,6 +225,24 @@ func run() (err error) {
 		return fmt.Errorf("writing %q failed: %w", output, err)
 	}
 	return nil
+}
+
+// sameFile also compares the directories when the output files do not exist yet.
+func sameFile(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	x, ex := os.Stat(a)
+	y, ey := os.Stat(b)
+	if ex == nil && ey == nil {
+		return os.SameFile(x, y)
+	}
+	if filepath.Base(a) != filepath.Base(b) {
+		return false
+	}
+	x, ex = os.Stat(filepath.Dir(a))
+	y, ey = os.Stat(filepath.Dir(b))
+	return ex == nil && ey == nil && os.SameFile(x, y)
 }
 
 // detectFormats returns the input and output formats, from the flags or
