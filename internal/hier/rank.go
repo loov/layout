@@ -19,13 +19,12 @@ func RankWith(graph *Graph, balance bool) {
 	}
 	extractFlatEdges(graph)
 
-	graph.ByRank = nil
+	ranks := 0
 	for _, node := range graph.Nodes {
-		if node.Rank >= len(graph.ByRank) {
-			byRank := make([]Nodes, node.Rank+1)
-			copy(byRank, graph.ByRank)
-			graph.ByRank = byRank
-		}
+		ranks = max(ranks, node.Rank+1)
+	}
+	graph.ByRank = make([]Nodes, ranks)
+	for _, node := range graph.Nodes {
 		graph.ByRank[node.Rank].Append(node)
 	}
 }
