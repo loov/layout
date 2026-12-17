@@ -498,8 +498,8 @@ func (c *hierComponent) packed(node *lnode) Length {
 }
 
 // labelSpan returns the length of the box side along a cluster's label
-func (c *hierComponent) labelSpan(cluster *lcluster) Length {
-	return 2 * (c.graphdef.textRadius(cluster.Label, "", c.graphdef.FontSize).X + c.graphdef.EdgePadding)
+func (g *Graph) labelSpan(label string) Length {
+	return 2 * (g.textRadius(label, "", g.FontSize).X + g.EdgePadding)
 }
 
 // labelRow returns the height of the row a cluster's label takes under its

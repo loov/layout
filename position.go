@@ -306,7 +306,7 @@ func (c *hierComponent) reserveClusterLabels() {
 			// the label runs along the ranks: the box reaches as far on
 			// both sides, into the ranks next to it where they leave room,
 			// see clearClusterLabels
-			if short := float32(max(0, c.labelSpan(clusterdef)-span(clusterdef, cluster))) / 2; short > 0 {
+			if short := float32(max(0, c.graphdef.labelSpan(clusterdef.Label)-span(clusterdef, cluster))) / 2; short > 0 {
 				if c.labelReach == nil {
 					c.labelReach = map[*hier.Cluster]float32{}
 				}

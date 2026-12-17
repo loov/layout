@@ -39,23 +39,26 @@ func TestClusterExcludesPassingEdges(t *testing.T) {
 // TestClusterFitsLabel checks that a cluster is at least as wide as its
 // label across the top, and that its members stay inside it.
 func TestClusterFitsLabel(t *testing.T) {
-	graph := layout.NewDigraph()
-	graph.Clusters = []*layout.Cluster{{ID: "c", Label: "Extremely long cluster label spanning many characters", Nodes: []*layout.Node{graph.Node("a")}}}
-	l, err := layout.Hierarchical(graph, layout.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	label := graph.Clusters[0].Label
-	cluster := l.Cluster(graph.Clusters[0])
-	a := l.Node(graph.Node("a"))
+	for _, splines := range []layout.Splines{"", layout.SplinesOrtho} {
+		graph := layout.NewDigraph()
+		graph.Splines = splines
+		graph.Clusters = []*layout.Cluster{{ID: "c", Label: "Extremely long cluster label spanning many characters", Nodes: []*layout.Node{graph.Node("a")}}}
+		l, err := layout.Hierarchical(graph, layout.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		label := graph.Clusters[0].Label
+		cluster := l.Cluster(graph.Clusters[0])
+		a := l.Node(graph.Node("a"))
 
-	// most characters are about half an em wide, spaces and narrow
-	// letters less
-	if width := cluster.BottomRight.X - cluster.TopLeft.X; width < Length(len(label))*l.Graph.FontSize*0.45 {
-		t.Errorf("cluster is %v wide, too narrow for its label", width)
-	}
-	if a.Left() < cluster.TopLeft.X || a.Right() > cluster.BottomRight.X {
-		t.Errorf("a at %v-%v outside the cluster at %v-%v", a.Left(), a.Right(), cluster.TopLeft.X, cluster.BottomRight.X)
+		// most characters are about half an em wide, spaces and narrow
+		// letters less
+		if width := cluster.BottomRight.X - cluster.TopLeft.X; width < Length(len(label))*l.Graph.FontSize*0.45 {
+			t.Errorf("cluster is %v wide, too narrow for its label", width)
+		}
+		if a.Left() < cluster.TopLeft.X || a.Right() > cluster.BottomRight.X {
+			t.Errorf("a at %v-%v outside the cluster at %v-%v", a.Left(), a.Right(), cluster.TopLeft.X, cluster.BottomRight.X)
+		}
 	}
 }
 

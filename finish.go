@@ -71,7 +71,7 @@ func (c *hierComponent) placeClusters() {
 		right, bottom = max(right, clusterdef.BottomRight.X), max(bottom, clusterdef.BottomRight.Y)
 		top -= c.labelRow(clusterdef)
 		if clusterdef.Label != "" && c.graphdef.RankDir.Sideways() {
-			if short := c.labelSpan(clusterdef) - (bottom - top); short > 0 {
+			if short := c.graphdef.labelSpan(clusterdef.Label) - (bottom - top); short > 0 {
 				up := Length(0.5)
 				if f, ok := c.labelUp[c.clusters[clusterdef]]; ok {
 					up = Length(f)

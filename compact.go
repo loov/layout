@@ -78,7 +78,12 @@ func compact(l *Layout, grid compactGrid, free bool) {
 	spanX, spanY := make([]int, len(l.Clusters)), make([]int, len(l.Clusters))
 	for i, cluster := range l.Graph.Clusters {
 		spanY[i] = 2
-		if cluster.Label != "" {
+		if cluster.Label == "" {
+			continue
+		}
+		if !grid.text {
+			spanX[i] = int(math.Ceil(float64(l.Graph.labelSpan(cluster.Label) / grid.cell.X)))
+		} else {
 			spanX[i] = draw.Columns(strings.ReplaceAll(draw.PlainLabel(cluster.Label), "\n", " ")) + 3
 		}
 	}
