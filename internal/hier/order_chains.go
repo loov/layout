@@ -5,8 +5,8 @@ package hier
 const maxChainPasses = 8
 
 // OrderRanksChains shifts the virtual chain of every long edge as a whole
-// one position left or right while that reduces crossings, or shortens
-// edges without adding crossings. Transpose and sift move one node at a
+// one position left or right while that reduces crossings.
+// Transpose and sift move one node at a
 // time, and a chain beside a node that has an edge crossing it often
 // costs the same on either side of the node in any single rank.
 func OrderRanksChains(graph *Graph) (moves int) {
@@ -30,8 +30,7 @@ func OrderRanksChains(graph *Graph) (moves int) {
 		}
 	}
 
-	// include flat edges that the shifted chain would pass between
-	crossings := func(chain Nodes) float32 { return graph.rangeCrossings(graph.ranksAround(chain)) }
+	flat := flatNeighbors(graph)
 
 	// swap exchanges every chain node with its neighbor dir away
 	swap := func(chain Nodes, dir int) {
@@ -66,9 +65,18 @@ func OrderRanksChains(graph *Graph) (moves int) {
 		for _, chain := range chains {
 			for _, dir := range [2]int{-1, 1} {
 				for movable(chain, dir) {
-					before := crossings(chain)
+					// Only the flat edges of the neighbors we pass change length.
+					lo, hi := graph.ranksAround(chain)
+					before := graph.layerCrossings(lo, hi)
+					if len(flat) != 0 {
+						for _, v := range chain {
+							layer := graph.ByRank[v.Rank]
+							i := min(v.Pos, v.Pos+dir)
+							before += flatShorter(flat, layer[i], layer[i+1])
+						}
+					}
 					swap(chain, dir)
-					after := crossings(chain)
+					after := graph.layerCrossings(lo, hi)
 					if after < before {
 						moves++
 						improved = true
