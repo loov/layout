@@ -95,3 +95,18 @@ func TestTableRecordPortCase(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestNestedTableFields(t *testing.T) {
+	label := `<<TABLE><TR><TD SIDES="T" PORT="x">x</TD></TR><TR><TD PORT="outer"><TABLE><TR><TD>&lt;n&gt;Y</TD></TR></TABLE></TD></TR></TABLE>>`
+	rec, ok := TableRecord(label, true)
+	if !ok {
+		t.Fatal("missing table")
+	}
+	r := ParseRecord(rec, true)
+	if r.Field("outer") == nil || r.Field("x") == nil || r.Field("n") != nil {
+		t.Fatalf("ports %q in %q", r.PortNames(), rec)
+	}
+	if got := r.Field("outer").Fields[0].Text; got != "<n>Y" {
+		t.Errorf("cell text %q", got)
+	}
+}

@@ -24,6 +24,35 @@ func PlainLabel(label string) string {
 	return collapse(out.String())
 }
 
+// TablePorts returns the port names in the markup. Flattening a table
+// with no cell borders into a record loses its individual cells.
+func TablePorts(label string) []string {
+	nodes, ok := parseHTMLLabel(label)
+	if !ok {
+		return nil
+	}
+	var ports []string
+	var collect func(*html.Node)
+	collect = func(n *html.Node) {
+		if n.Type != html.ElementNode {
+			return
+		}
+		switch n.Data {
+		case "td", "th", "table":
+			if port := attr(n, "port"); port != "" {
+				ports = append(ports, port)
+			}
+		}
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			collect(child)
+		}
+	}
+	for _, n := range nodes {
+		collect(n)
+	}
+	return ports
+}
+
 // TableRecord returns an HTML-like label that is a table with borders as
 // a record label, see ParseRecord, which text draws with the borders as
 // dividers: the rows stack and the cells of a row are side by side; a
@@ -83,19 +112,19 @@ func tableFields(table *html.Node) string {
 			if td.Type != html.ElementNode || td.Data != "td" && td.Data != "th" {
 				continue
 			}
+			prefix := ""
+			if port := attr(td, "port"); port != "" {
+				prefix = "<" + escapeRecord(port) + ">"
+			}
 			if inner := onlyTable(td); inner != nil {
 				if _, c := borders(inner); c > 0 {
-					cells = append(cells, "{"+tableFields(inner)+"}")
+					cells = append(cells, prefix+"{"+tableFields(inner)+"}")
 					continue
 				}
 			}
 			var out strings.Builder
 			plainText(&out, td, "", Style{})
-			cell := escapeRecord(collapse(out.String()))
-			if port := attr(td, "port"); port != "" {
-				cell = "<" + escapeRecord(port) + ">" + cell
-			}
-			cells = append(cells, cell)
+			cells = append(cells, prefix+escapeRecord(collapse(out.String())))
 			only = td
 		}
 
@@ -103,7 +132,7 @@ func tableFields(table *html.Node) string {
 		case len(cells) != 1:
 			rows = append(rows, "{"+strings.Join(cells, "|")+"}")
 			only = nil
-		case open && !side(only, 't') && attr(only, "port") == "":
+		case open && only != nil && !side(only, 't') && attr(only, "port") == "":
 			// no border between the cells of this row and the last:
 			// one field; a cell with a port stays a field of its own, as
 			// a field names its port at its start

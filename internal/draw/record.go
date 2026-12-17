@@ -38,13 +38,15 @@ func ParseRecord(label string, vertical bool) *Record {
 func parseRecord(s string, vertical bool) (*Record, string) {
 	rec := &Record{Vertical: vertical}
 	var text strings.Builder
+	literal := false // the field starts with an escaped angle bracket
 	grouped := false // the pending field is a brace group, not text
 	flush := func() {
 		if !grouped {
-			port, field := cleanRecordText(text.String())
+			port, field := cleanRecordText(text.String(), literal)
 			rec.Fields = append(rec.Fields, &Record{Text: field, Port: port})
 		}
 		text.Reset()
+		literal = false
 		grouped = false
 	}
 
@@ -52,6 +54,9 @@ func parseRecord(s string, vertical bool) (*Record, string) {
 		c := s[0]
 		switch {
 		case c == '\\' && len(s) > 1:
+			if s[1] == '<' && strings.TrimSpace(text.String()) == "" {
+				literal = true
+			}
 			switch s[1] {
 			case 'l':
 				text.WriteString(LeftMark + "\n")
@@ -69,7 +74,10 @@ func parseRecord(s string, vertical bool) (*Record, string) {
 		case c == '{':
 			sub, rest := parseRecord(s[1:], !vertical)
 			// a brace group replaces the pending text field
-			if strings.TrimSpace(text.String()) != "" {
+			if port, body := cleanRecordText(text.String(), literal); port != "" && body == "" {
+				sub.Port = port
+				text.Reset()
+			} else if strings.TrimSpace(text.String()) != "" {
 				flush()
 			} else {
 				text.Reset()
@@ -99,9 +107,9 @@ func parseRecord(s string, vertical bool) (*Record, string) {
 // cleanRecordText splits the name of a <port> prefix off the text of a
 // field; parseRecord already turned escapes into the characters they
 // stand for
-func cleanRecordText(s string) (port, text string) {
+func cleanRecordText(s string, literal bool) (port, text string) {
 	s = strings.TrimSpace(s)
-	if strings.HasPrefix(s, "<") {
+	if !literal && strings.HasPrefix(s, "<") {
 		if end := strings.Index(s, ">"); end >= 0 {
 			return strings.TrimSpace(s[1:end]), strings.TrimSpace(s[end+1:])
 		}

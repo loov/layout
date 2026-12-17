@@ -202,36 +202,39 @@ func expandLabel(raw string, names ...string) string {
 	return label
 }
 
-// resolvePort returns the field and the compass point of a port on node,
-// see parsePort: a field that the label of the node names, in a <port>
-// of a record or a port of an HTML-like table, is that field, with the
-// compass point of "f1:w", which pins the end to that side of the node,
-// see layout.Edge.FromField; otherwise the port is the compass point alone
-func resolvePort(node *layout.Node, field string, compass layout.Compass, tables map[*layout.Node]*draw.Record) (string, layout.Compass) {
+// A name without a compass suffix may itself name a compass point.
+// Resolve it after the node declaration, which can follow the edge.
+type portIndex map[*layout.Node]map[string]bool
+
+func (index portIndex) resolve(node *layout.Node, field string, compass layout.Compass) (string, layout.Compass) {
 	if field == "" {
 		return "", compass
 	}
-	for _, p := range node.Ports {
-		if p.Name == field {
-			return field, layout.CompassAuto // on the side of the port
+	fields, ok := index[node]
+	if !ok {
+		fields = make(map[string]bool)
+		var names []string
+		if node.Shape == layout.Record {
+			names = draw.ParseRecord(node.DefaultLabel(), false).PortNames()
+		} else if draw.IsHTMLLabel(node.DefaultLabel()) {
+			names = draw.TablePorts(node.DefaultLabel())
 		}
-	}
-	found := strings.Contains(node.Label, "<"+field+">")
-	if node.Shape != layout.Record && draw.IsHTMLLabel(node.Label) {
-		rec, ok := tables[node]
-		if !ok {
-			if label, table := draw.TableRecord(node.Label, false); table {
-				rec = draw.ParseRecord(label, false)
-			}
-			tables[node] = rec
+		for _, name := range names {
+			fields[name] = false
 		}
-		found = rec != nil && rec.Field(field) != nil
+		for _, p := range node.Ports {
+			fields[p.Name] = true
+		}
+		index[node] = fields
 	}
-	if found {
-		if parseCompass(field) == compass {
-			compass = layout.CompassAuto // a field named like a compass point
+	if fixed, found := fields[field]; found {
+		if fixed {
+			compass = layout.CompassAuto
 		}
 		return field, compass
+	}
+	if compass == layout.CompassAuto {
+		compass = parseCompass(field)
 	}
 	return "", compass
 }
@@ -299,10 +302,10 @@ func (context *parserContext) parse(src *ast.Graph) {
 		}
 	}
 
-	tables := map[*layout.Node]*draw.Record{}
+	ports := portIndex{}
 	for _, edge := range context.Graph.Edges {
-		edge.FromField, edge.FromPort = resolvePort(edge.From, edge.FromField, edge.FromPort, tables)
-		edge.ToField, edge.ToPort = resolvePort(edge.To, edge.ToField, edge.ToPort, tables)
+		edge.FromField, edge.FromPort = ports.resolve(edge.From, edge.FromField, edge.FromPort)
+		edge.ToField, edge.ToPort = ports.resolve(edge.To, edge.ToField, edge.ToPort)
 	}
 	applyGraphAttrs(context.Graph, context.allAttrs)
 	context.pin()
@@ -673,7 +676,7 @@ func vertexPort(v ast.Vertex) (string, layout.Compass) {
 	if !ok || node.Port == nil {
 		return "", layout.CompassAuto
 	}
-	port := node.Port.ID
+	port := unquote(node.Port.ID)
 	if node.Port.CompassPoint != ast.CompassPointNone {
 		port += ":" + node.Port.CompassPoint.String()
 	}
@@ -738,18 +741,10 @@ func parsePorts(s string) []layout.Port {
 	return ports
 }
 
-// parsePort reads a port such as "f1", "f1:s" or "n" as the field of a
-// record and the compass point it names. A name alone that is a compass
-// point is both, until the node shows which, see resolvePort.
-func parsePort(port string) (field string, compass layout.Compass) {
-	name, side, both := strings.Cut(port, ":")
-	if both {
-		return unquote(name), parseCompass(side)
-	}
-	if compass = parseCompass(name); compass != layout.CompassAuto {
-		return name, compass
-	}
-	return unquote(name), layout.CompassAuto
+// parsePort leaves a lone name for portIndex.resolve to disambiguate.
+func parsePort(port string) (string, layout.Compass) {
+	name, side, _ := strings.Cut(port, ":")
+	return name, parseCompass(side)
 }
 
 // parseCompass reads a port such as "n" or "port:n" as its compass point.

@@ -321,7 +321,7 @@ func TestFieldSides(t *testing.T) {
 		{"p1", "p2", layout.West, layout.CompassAuto},
 		{"n", "p2", layout.CompassAuto, layout.SouthEast},
 		// a field named like a compass point; the side is said twice
-		{"n", "p2", layout.CompassAuto, layout.North},
+		{"n", "p2", layout.North, layout.North},
 	} {
 		e := graphs[0].Edges[i]
 		if e.FromField != want.fromField || e.ToField != want.toField || e.FromPort != want.from || e.ToPort != want.to {
@@ -539,6 +539,50 @@ func TestTablePort(t *testing.T) {
 		for _, g := range []*layout.Graph{graphs[0], again[0]} {
 			if e := g.Edges[0]; e.FromField != "OutPin" || e.FromPort != layout.South {
 				t.Errorf("%q resolved to %q:%q", attr, e.FromField, e.FromPort)
+			}
+		}
+	}
+}
+
+func TestDeclaredPortNames(t *testing.T) {
+	for _, tt := range []struct {
+		attrs, ref, field string
+		side              layout.Compass
+	}{
+		{`label=<<TABLE><TR><TD>&lt;n&gt;X</TD></TR></TABLE>>`, "n", "", layout.North},
+		{`label=<<TABLE CELLBORDER="0" BORDER="1"><TR><TD port="x">x</TD></TR></TABLE>>`, "x", "x", ""},
+		{`label=<<TABLE><TR><TD SIDES="T" PORT="x">x</TD></TR><TR><TD port="outer"><TABLE><TR><TD>y</TD></TR></TABLE></TD></TR></TABLE>>`, "outer", "outer", ""},
+		{`label="ordinary <n> inside"`, "n", "", layout.North},
+		{`shape=record,label="< trim > hi|other"`, "trim", "trim", ""},
+		{`shape=record,label="<bra\|ces> hi|other"`, `"bra|ces"`, "bra|ces", ""},
+	} {
+		gs, err := ParseString("digraph{a:" + tt.ref + " -> b; a [" + tt.attrs + "]}")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e := gs[0].Edges[0]; e.FromField != tt.field || e.FromPort != tt.side {
+			t.Errorf("%s resolved to %q:%q", tt.attrs, e.FromField, e.FromPort)
+		}
+		layoutOf(t, gs[0])
+	}
+}
+
+func BenchmarkTablePorts(b *testing.B) {
+	var label strings.Builder
+	label.WriteString("<<TABLE><TR>")
+	var fields []string
+	for i := range 2000 {
+		field := fmt.Sprintf("out%d", i)
+		fields = append(fields, field)
+		fmt.Fprintf(&label, `<TD PORT="%s">x</TD>`, field)
+	}
+	label.WriteString("</TR></TABLE>>")
+	node := &layout.Node{Label: label.String()}
+	for b.Loop() {
+		ports := portIndex{}
+		for _, name := range fields {
+			if got, _ := ports.resolve(node, name, ""); got != name {
+				b.Fatal(got)
 			}
 		}
 	}
