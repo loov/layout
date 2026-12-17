@@ -50,3 +50,59 @@ func TestRankDecimalWeights(t *testing.T) {
 		g.Edges[0], g.Edges[2] = g.Edges[2], g.Edges[0]
 	}
 }
+
+func TestParallelChainWeights(t *testing.T) {
+	g := NewDigraph()
+	g.Edge("a", "b").Weight = 3
+	g.Edge("b", "a").Weight = 7
+	g.Edges[0].MinLen = 3
+	c := newHierComponent(newWorkGraph(g), Options{})
+	c.build()
+	c.rank()
+	for _, e := range c.graphdef.Edges {
+		h, _ := c.hierEdge(e)
+		if got := c.graph.Weight(h.From, h.Chain[0]); got != float32(e.Weight) {
+			t.Errorf("weight %v, want %v", got, e.Weight)
+		}
+	}
+}
+
+func TestFlatRoutesByPort(t *testing.T) {
+	g := NewDigraph()
+	g.Edge("a", "b")
+	g.Edge("b", "c")
+	e := g.Edge("a", "c")
+	e.FromPort, e.ToPort = North, North
+	f := NewEdge(e.From, e.To)
+	f.FromPort, f.ToPort = NorthEast, NorthWest
+	g.AddEdge(f)
+	g.SameRank = [][]*Node{g.Nodes}
+	l, err := Hierarchical(g, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Edge(e).Path[1].Y == l.Edge(f).Path[1].Y {
+		t.Fatal("flat arcs share a level")
+	}
+}
+
+func TestAdjacentParallelPorts(t *testing.T) {
+	g := NewDigraph()
+	a, b := g.Node("a"), g.Node("b")
+	a.Shape, a.Label = Record, "<p> AAA|<q> BBB"
+	for _, field := range []string{"p", "q"} {
+		e := NewEdge(a, b)
+		e.FromField = field
+		g.AddEdge(e)
+	}
+	work := newWorkGraph(g)
+	work.assignDefaults()
+	work.resolveFields()
+	c := newHierComponent(work, Options{})
+	c.build()
+	c.rank()
+	c.fieldPorts()
+	if len(c.graph.Ports) != 4 {
+		t.Fatalf("port offsets merged: %v", c.graph.Ports)
+	}
+}

@@ -438,14 +438,14 @@ type hierComponent struct {
 	// the part of labelReach a box reaches past its first rank, the rest
 	// past its last; half when missing
 	labelUp   map[*hier.Cluster]float32
-	labelNode map[*hier.Node][]*ledge // the labels the middle virtual node of an edge carries
-	parallel  map[*ledge]int          // which of the parallel hierarchical edges an edge runs as, see build
-	added     map[[2]hier.ID]int      // distinct port pairs by (src, dst)
-	laneCount map[*hier.Edge]int      // lanes sharing each route, see reserveLanes
-	flatBelow map[*lnode]Length       // room below a node for the labels of edges along its rank
-	flatLead  map[[2]hier.ID]bool     // the way edges along a rank to feedback loops lead, see placeFeedback
-	bands     []feedbackBand          // the feedback loops, see placeFeedback
-	hangs     [][2]*hier.Node         // parts that rank before a node, see hangBefore
+	labelNode map[*hier.Node][]*ledge  // the labels the middle virtual node of an edge carries
+	parallel  map[*ledge]int           // which of the parallel hierarchical edges an edge runs as, see build
+	weights   map[[2]hier.ID][]float64 // weights of the distinct port pairs by (src, dst)
+	laneCount map[*hier.Edge]int       // lanes sharing each route, see reserveLanes
+	flatBelow map[*lnode]Length        // room below a node for the labels of edges along its rank
+	flatLead  map[[2]hier.ID]bool      // the way edges along a rank to feedback loops lead, see placeFeedback
+	bands     []feedbackBand           // the feedback loops, see placeFeedback
+	hangs     [][2]*hier.Node          // parts that rank before a node, see hangBefore
 	align     hier.Align
 
 	// buffers that route fills again on every call, see route

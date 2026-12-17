@@ -24,15 +24,13 @@ func (c *hierComponent) build() {
 		fromPort, toPort   Compass
 	}
 	seen := map[ends]int{} // the parallel edge of the first with those ends
-	added := map[[2]hier.ID]int{}
-	c.added = added
+	c.weights = map[[2]hier.ID][]float64{}
 	// Crossing costs multiply edge weights. Scale unusually large weights
 	// together so that even the square of their sum fits in float32.
 	scale := 1.0
 	for _, edge := range c.graphdef.Edges {
 		scale = max(scale, edge.Weight/(1e18/float64(len(c.graphdef.Edges))))
 	}
-	weights := map[[2]hier.ID]float64{}
 	drawn := map[[2]hier.ID]bool{}
 	for _, edge := range c.graphdef.Edges {
 		from, to := c.hends(edge)
@@ -46,21 +44,25 @@ func (c *hierComponent) build() {
 			drawn[pair] = true
 			delete(c.graph.Unseen, pair)
 		}
-		if added[pair] == 0 {
+		if len(c.weights[pair]) == 0 {
 			c.graph.AddEdge(from, to)
 		}
-		weights[pair] += edge.Weight / scale
 		c.graph.SetMinLen(from, to, max(int32(edge.MinLen), c.graph.MinLen(from, to)))
 
 		k := ends{edge.From, edge.To, edge.FromField, edge.ToField, edge.FromPort, edge.ToPort}
 		if _, ok := seen[k]; !ok {
-			seen[k] = added[pair]
-			added[pair]++
+			seen[k] = len(c.weights[pair])
+			c.weights[pair] = append(c.weights[pair], 0)
 		}
 		c.parallel[edge] = seen[k]
+		c.weights[pair][seen[k]] += edge.Weight / scale
 	}
 
-	for pair, w := range weights {
+	for pair, weights := range c.weights {
+		var w float64
+		for _, part := range weights {
+			w += part
+		}
 		c.graph.SetWeight(c.graph.Nodes[pair[0]], c.graph.Nodes[pair[1]], float32(w))
 	}
 
@@ -164,9 +166,18 @@ func (c *hierComponent) rank() {
 	}
 	c.leadFeedback()
 
-	// labeled edges need a virtual node to hang the label on; doubling the
-	// ranks guarantees every edge has one in the middle
-	if slices.ContainsFunc(c.graphdef.Edges, func(edge *ledge) bool { return edge.Label != "" && !edge.loop() }) {
+	// Labels hang on virtual nodes. Parallel edges at fields also need
+	// distinct chains to keep their offsets in hier.Graph.Ports.
+	if slices.ContainsFunc(c.graphdef.Edges, func(edge *ledge) bool {
+		if edge.Label != "" && !edge.loop() {
+			return true
+		}
+		if edge.FromField == "" && edge.ToField == "" {
+			return false
+		}
+		from, to := c.hends(edge)
+		return max(from.Rank, to.Rank)-min(from.Rank, to.Rank) == 1 && c.routeCount(from, to) > 1
+	}) {
 		hier.DoubleRanks(c.graph)
 	}
 
@@ -179,6 +190,36 @@ func (c *hierComponent) rank() {
 	// create virtual nodes
 	hier.AddVirtuals(c.graph)
 	hier.TraceEdges(c.graph)
+
+	// A virtual chain gives each route its own node pairs, so the
+	// stronger routes can now pull harder on the ordering.
+	for pair, weights := range c.weights {
+		from, to := c.graph.Nodes[pair[0]], c.graph.Nodes[pair[1]]
+		if c.routeCount(from, to) < 2 {
+			continue
+		}
+		base := 0
+		if from.Rank > to.Rank {
+			base = len(c.weights[[2]hier.ID{to.ID, from.ID}])
+		}
+		for i, w := range weights {
+			e, _ := c.graph.EdgeBetween(from, to, base+i)
+			if e == nil || len(e.Chain) == 0 {
+				continue
+			}
+			prev := e.From
+			for _, v := range e.Chain {
+				c.graph.SetWeight(prev, v, float32(w))
+				prev = v
+			}
+			c.graph.SetWeight(prev, e.To, float32(w))
+		}
+	}
+}
+
+// routeCount counts distinct routes in both directions.
+func (c *hierComponent) routeCount(src, dst *hier.Node) int {
+	return len(c.weights[[2]hier.ID{src.ID, dst.ID}]) + len(c.weights[[2]hier.ID{dst.ID, src.ID}])
 }
 
 // unmergeReversed gives the edges that decycling merged back their own
@@ -188,9 +229,14 @@ func (c *hierComponent) rank() {
 // to different fields likewise. The reversed come after the others, see
 // hierEdge.
 func (c *hierComponent) unmergeReversed() {
+	for _, flat := range c.graph.Flat {
+		for n := c.routeCount(flat[0], flat[1]); n > 1; n-- {
+			c.graph.Flat = append(c.graph.Flat, flat)
+		}
+	}
 	for _, src := range c.graph.Nodes {
 		for _, dst := range src.Out {
-			want := c.added[[2]hier.ID{src.ID, dst.ID}] + c.added[[2]hier.ID{dst.ID, src.ID}]
+			want := c.routeCount(src, dst)
 			if want < 2 {
 				continue
 			}
@@ -228,7 +274,7 @@ func (c *hierComponent) hierEdge(edge *ledge) (*hier.Edge, bool) {
 	e, reversed := c.graph.EdgeBetween(from, to, c.parallel[edge])
 	if reversed {
 		// after the edges that run the other way, see unmergeReversed
-		e, _ = c.graph.EdgeBetween(from, to, c.added[[2]hier.ID{to.ID, from.ID}]+c.parallel[edge])
+		e, _ = c.graph.EdgeBetween(from, to, len(c.weights[[2]hier.ID{to.ID, from.ID}])+c.parallel[edge])
 	}
 	return e, reversed
 }
