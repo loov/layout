@@ -412,7 +412,7 @@ type hierComponent struct {
 	labelUp   map[*hier.Cluster]float32
 	labelNode map[*hier.Node][]*ledge // the labels the middle virtual node of an edge carries
 	parallel  map[*ledge]int          // which of the parallel hierarchical edges an edge runs as, see build
-	added     map[[2]hier.ID]int      // how many hierarchical edges build added by (src, dst)
+	added     map[[2]hier.ID]int      // distinct port pairs by (src, dst)
 	flatBelow map[*lnode]Length       // room below a node for the labels of edges along its rank
 	flatLead  map[[2]hier.ID]bool     // the way edges along a rank to feedback loops lead, see placeFeedback
 	bands     []feedbackBand          // the feedback loops, see placeFeedback

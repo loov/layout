@@ -191,6 +191,28 @@ func TestFlatEdgeOnePort(t *testing.T) {
 	}
 }
 
+func TestParallelPortWeights(t *testing.T) {
+	g := layout.NewDigraph()
+	a, b := g.Node("a"), g.Node("b")
+	for i, side := range []layout.Compass{layout.East, layout.West} {
+		e := layout.NewEdge(a, b)
+		e.FromPort, e.Weight = side, []float64{1, 100}[i]
+		g.AddEdge(e)
+	}
+	g.Edge("b", "c").Weight = 50
+	g.Edge("a", "c").MinLen = 4
+	for range 2 {
+		l, err := layout.Hierarchical(g, layout.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l.Node(b).Center.Y-l.Node(a).Center.Y >= l.Node(g.Node("c")).Center.Y-l.Node(b).Center.Y {
+			t.Error("combined weight should keep b closer to a")
+		}
+		g.Edges[0], g.Edges[1] = g.Edges[1], g.Edges[0]
+	}
+}
+
 func TestNamedPortLoop(t *testing.T) {
 	g := layout.NewGraph()
 	g.Splines = layout.SplinesOrtho

@@ -16,10 +16,8 @@ func (c *hierComponent) build() {
 		node.Label = nodedef.ID
 	}
 
-	// parallel edges with the same ends share one hierarchical edge,
-	// which weighs as much as all of them, so that ordering keeps the
-	// others off the bundle; the longest wins. Edges to other ports of
-	// the nodes keep their own, which find their ports, see fieldPorts.
+	// Rank each node pair once, with the sum of the weights and longest
+	// minimum length. Keep distinct port pairs for unmergeReversed.
 	type ends struct {
 		from, to           *lnode
 		fromField, toField string
@@ -31,7 +29,8 @@ func (c *hierComponent) build() {
 	drawn := map[[2]hier.ID]bool{}
 	for _, edge := range c.graphdef.Edges {
 		from, to := c.hends(edge)
-		if pair := [2]hier.ID{from.ID, to.ID}; edge.Invisible && !drawn[pair] {
+		pair := [2]hier.ID{from.ID, to.ID}
+		if edge.Invisible && !drawn[pair] {
 			if c.graph.Unseen == nil {
 				c.graph.Unseen = map[[2]hier.ID]bool{}
 			}
@@ -40,23 +39,19 @@ func (c *hierComponent) build() {
 			drawn[pair] = true
 			delete(c.graph.Unseen, pair)
 		}
-		k := ends{edge.From, edge.To, edge.FromField, edge.ToField, edge.FromPort, edge.ToPort}
-		if n, ok := seen[k]; ok {
-			c.parallel[edge] = n
-			c.graph.SetWeight(from, to, c.graph.Weight(from, to)+float32(edge.Weight))
-			c.graph.SetMinLen(from, to, max(int32(edge.MinLen), c.graph.MinLen(from, to)))
-			continue
-		}
-		pair := [2]hier.ID{from.ID, to.ID}
-		seen[k] = added[pair]
-		c.parallel[edge] = added[pair]
-		added[pair]++
-		if slices.Contains(from.Out, to) {
-			c.graph.AddEdge(from, to) // weighs as the first
-		} else {
+		if added[pair] == 0 {
 			c.graph.AddWeightedEdge(from, to, float32(edge.Weight))
+		} else {
+			c.graph.SetWeight(from, to, c.graph.Weight(from, to)+float32(edge.Weight))
 		}
 		c.graph.SetMinLen(from, to, max(int32(edge.MinLen), c.graph.MinLen(from, to)))
+
+		k := ends{edge.From, edge.To, edge.FromField, edge.ToField, edge.FromPort, edge.ToPort}
+		if _, ok := seen[k]; !ok {
+			seen[k] = added[pair]
+			added[pair]++
+		}
+		c.parallel[edge] = seen[k]
 	}
 
 	// edges whose ends are pinned to the sides facing back up the ranks
@@ -184,24 +179,18 @@ func (c *hierComponent) rank() {
 // hierEdge.
 func (c *hierComponent) unmergeReversed() {
 	for _, src := range c.graph.Nodes {
-		for _, dst := range slices.Clone(src.Out) {
+		for _, dst := range src.Out {
 			want := c.added[[2]hier.ID{src.ID, dst.ID}] + c.added[[2]hier.ID{dst.ID, src.ID}]
-			for have := countOf(src.Out, dst); have < want; have++ {
+			if want < 2 {
+				continue
+			}
+			// Parallel chains share one weight in hier.Graph.
+			c.graph.SetWeight(src, dst, c.graph.Weight(src, dst)/float32(want))
+			for have := 1; have < want; have++ {
 				c.graph.AddEdge(src, dst)
 			}
 		}
 	}
-}
-
-// countOf returns how many times node is in nodes
-func countOf(nodes hier.Nodes, node *hier.Node) int {
-	n := 0
-	for _, x := range nodes {
-		if x == node {
-			n++
-		}
-	}
-	return n
 }
 
 // hnode returns the hierarchical node of node

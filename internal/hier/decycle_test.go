@@ -118,3 +118,15 @@ func TestDecyclePreservesAntiparallelMinimumLengths(t *testing.T) {
 		})
 	}
 }
+
+func TestBackwardMergesWeightOnce(t *testing.T) {
+	g := NewGraph()
+	a, b := g.AddNode(), g.AddNode()
+	g.AddWeightedEdge(a, b, 3)
+	g.AddWeightedEdge(b, a, 7)
+	g.Backward = map[[2]ID]bool{{b.ID, a.ID}: true}
+	Decycle(g)
+	if len(a.Out) != 1 || g.OutWeight(a) != 10 {
+		t.Fatalf("got %d edges weighing %v", len(a.Out), g.OutWeight(a))
+	}
+}

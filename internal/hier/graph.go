@@ -332,7 +332,8 @@ func (graph *Graph) forgetEdge(src, dst *Node) {
 // other way
 func (graph *Graph) reverseEdge(src, dst *Node) {
 	weight, minlen := graph.Weight(src, dst), graph.MinLen(src, dst)
-	if slices.Contains(dst.Out, src) {
+	merge := slices.Contains(dst.Out, src)
+	if merge {
 		weight += graph.Weight(dst, src)
 		minlen = max(minlen, graph.MinLen(dst, src))
 	}
@@ -340,8 +341,10 @@ func (graph *Graph) reverseEdge(src, dst *Node) {
 	src.Out.Remove(dst)
 	dst.In.Remove(src)
 	graph.forgetEdge(src, dst)
-	for range before - len(src.Out) {
-		graph.AddEdge(dst, src)
+	if !merge {
+		for range before - len(src.Out) {
+			graph.AddEdge(dst, src)
+		}
 	}
 	graph.SetWeight(dst, src, weight)
 	graph.SetMinLen(dst, src, minlen)
