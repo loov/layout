@@ -106,3 +106,21 @@ func TestAdjacentParallelPorts(t *testing.T) {
 		t.Fatalf("port offsets merged: %v", c.graph.Ports)
 	}
 }
+
+func TestHangingIgnoresInvisibleEdges(t *testing.T) {
+	g := NewDigraph()
+	g.Splines = SplinesOrtho
+	c := g.Node("C")
+	c.Shape, c.Label, c.Turns = Record, "<p1> |C|<p2> ", TurnHalf
+	lead := g.Edge("in", "chip")
+	lead.Net, lead.ToField = "V", "p"
+	pin := g.Edge("in", "C")
+	pin.Net, pin.ToField = "V", "p1"
+	extra := g.Edge("C", "out")
+	extra.Invisible, extra.FromField = true, "p2"
+	comp := newHierComponent(newWorkGraph(g), Options{})
+	comp.build()
+	if len(comp.hangs) != 1 {
+		t.Fatal("invisible constraint counted as a connected pin")
+	}
+}

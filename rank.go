@@ -114,7 +114,7 @@ func (c *hierComponent) hangBefore() {
 	leads := map[*lnode]map[string]*lnode{}
 	fields := map[*lnode][]string{} // see hangingPort
 	for _, edge := range c.graphdef.Edges {
-		if edge.loop() {
+		if edge.loop() || edge.Invisible {
 			continue
 		}
 		fields[edge.From] = append(fields[edge.From], edge.FromField)
