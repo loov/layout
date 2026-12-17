@@ -52,7 +52,7 @@ func force(graph *lgraph) {
 		return
 	}
 
-	graph.reserveStubs()
+	graph.reserveStubs(false)
 
 	// ideal edge length: the largest node plus padding
 	k := 0.0

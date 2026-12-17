@@ -87,11 +87,12 @@ func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, pass
 		if work.ForText {
 			grid = textGrid(l.Graph)
 		}
-		compact(l, grid, opts.Ranks.free(graph))
+		free := opts.Ranks.free(graph)
+		compact(l, grid, free)
 		if !work.ForText {
-			straightenJogs(l)
+			straightenJogs(l, free)
 			if pass.lift {
-				liftRuns(l)
+				liftRuns(l, free)
 			}
 			slideFieldEnds(l, work.trackSpace())
 			clearMarkedEnds(l)
@@ -222,7 +223,7 @@ func hierarchical(graphdef *lgraph, opts Options) {
 		layoutPinned(graphdef)
 		return
 	}
-	graphdef.reserveStubs()
+	graphdef.reserveStubs(opts.NoCompact || !opts.Ranks.free(graphdef.def))
 	graphdef.resolveFields()
 
 	edges := graphdef.Edges

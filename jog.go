@@ -8,7 +8,7 @@ import "slices"
 // that makes the drawing no larger and Diagnose scores it no worse.
 // Compaction keeps such a jog, as straightening it doesn't shrink the
 // drawing, and positioning puts width first, see hier.Graph.AlignPorts.
-func straightenJogs(l *Layout) {
+func straightenJogs(l *Layout, free bool) {
 	if len(l.Graph.Clusters) > 0 {
 		return // moving nodes could take them out of their clusters
 	}
@@ -34,7 +34,7 @@ func straightenJogs(l *Layout) {
 			if part == nil {
 				continue
 			}
-			if crowds(l, part, d) {
+			if blocksMove(l, part, d, free) {
 				continue
 			}
 			saved := saveLayout(l)
@@ -110,15 +110,26 @@ func hangingPart(l *Layout, e int, node *Node) []int {
 	return out
 }
 
-// crowds reports whether the nodes of part, moved by d, come closer to
-// the others than the padding between nodes
-func crowds(l *Layout, part []int, d Vector) bool {
+// blocksMove checks node spacing and the rank ties kept by compact.
+func blocksMove(l *Layout, part []int, d Vector, free bool) bool {
+	across := func(p Vector) Length {
+		if l.Graph.RankDir.Sideways() {
+			return p.X
+		}
+		return p.Y
+	}
 	pad := min(l.Graph.NodePadding, l.Graph.RowPadding) / 2
 	for _, i := range part {
 		r := l.Nodes[i].node().rect()
 		r = rect{r.Min.Add(d), r.Max.Add(d)}.grow(pad)
 		for j := range l.Nodes {
-			if !slices.Contains(part, j) && r.overlaps(l.Nodes[j].node().rect().grow(pad), 0) {
+			if slices.Contains(part, j) {
+				continue
+			}
+			if !free && across(d) != 0 && across(l.Nodes[i].Center) == across(l.Nodes[j].Center) {
+				return true
+			}
+			if r.overlaps(l.Nodes[j].node().rect().grow(pad), 0) {
 				return true
 			}
 		}
@@ -211,7 +222,7 @@ func endQuad(path []Vector, start bool) [4]Vector {
 // and Diagnose scores it no worse. A part that hangs off a wire, such as
 // a capacitor to ground, holds the run below it, which straightenJogs
 // can't move, as the part hangs by the wire and not by one edge.
-func liftRuns(l *Layout) {
+func liftRuns(l *Layout, free bool) {
 	if len(l.Graph.Clusters) > 0 {
 		return // moving nodes could take them out of their clusters
 	}
@@ -232,7 +243,7 @@ func liftRuns(l *Layout) {
 				continue
 			}
 			saved := saveLayout(l)
-			if !moveRun(l, ids, ids[i], q[0], q[1], d.Scale(-1)) {
+			if !moveRun(l, ids, ids[i], q[0], q[1], d.Scale(-1), free) {
 				restoreLayout(l, saved)
 				continue
 			}
@@ -248,8 +259,8 @@ func liftRuns(l *Layout) {
 // moveRun moves the run of wire from a to b by m across it, with the
 // runs of the wire along the same line that touch it, and the parts that
 // hang off them; false when a part that hangs off them can't move along,
-// as it has ends elsewhere or would crowd others, see crowds
-func moveRun(l *Layout, ids []int, wire int, a, b Vector, m Vector) bool {
+// as it has ends elsewhere or would crowd others, see blocksMove
+func moveRun(l *Layout, ids []int, wire int, a, b Vector, m Vector, free bool) bool {
 	along := horizontal(a, b)
 	line := func(p Vector) Length {
 		if along {
@@ -329,7 +340,7 @@ func moveRun(l *Layout, ids []int, wire int, a, b Vector, m Vector) bool {
 			}
 		}
 	}
-	if crowds(l, parts, m) {
+	if blocksMove(l, parts, m, free) {
 		return false
 	}
 

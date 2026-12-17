@@ -101,7 +101,7 @@ func (graph *lgraph) portPoint(node *lnode, field string, side Compass, fallback
 // by the longest stub on each side, so that layout keeps the room clear;
 // body keeps the node's own half size and shift where its middle is from
 // the middle of the grown box, which finishPorts shrinks back to
-func (graph *lgraph) reserveStubs() {
+func (graph *lgraph) reserveStubs(tied bool) {
 	for _, node := range graph.Nodes {
 		if len(node.Ports) == 0 {
 			continue
@@ -113,6 +113,16 @@ func (graph *lgraph) reserveStubs() {
 				_, side := p.at(node.Radius, node.orient)
 				grow[side] = max(grow[side], p.Stub)
 			}
+		}
+		// Tied ranks align body centers. Reserve the same space on both
+		// sides across a rank so shrinking the envelope keeps that center.
+		if tied {
+			a, b := North, South
+			if graph.RankDir.Sideways() {
+				a, b = West, East
+			}
+			size := max(grow[a], grow[b])
+			grow[a], grow[b] = size, size
 		}
 		node.Radius = node.Radius.Add(Vector{(grow[West] + grow[East]) / 2, (grow[North] + grow[South]) / 2})
 		node.shift = Vector{(grow[West] - grow[East]) / 2, (grow[North] - grow[South]) / 2}

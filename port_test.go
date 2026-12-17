@@ -198,3 +198,27 @@ func TestStubEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestTiedStubCenters(t *testing.T) {
+	for _, dir := range []RankDir{TopToBottom, LeftToRight} {
+		g := NewGraph()
+		g.Splines = SplinesOrtho
+		g.RankDir = dir
+		g.Edge("a", "b")
+		g.Edge("a", "c")
+		g.SameRank = [][]*Node{g.Nodes[1:]}
+		side := South
+		if dir.Sideways() {
+			side = East
+		}
+		g.Nodes[1].Ports = []Port{{Name: "p", Side: side, Stub: 40}}
+		l, err := Hierarchical(g, Options{Ranks: RanksTied})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, c := l.Nodes[1].Center, l.Nodes[2].Center
+		if dir.Sideways() && b.X != c.X || !dir.Sideways() && b.Y != c.Y {
+			t.Fatalf("centers %v, %v", b, c)
+		}
+	}
+}
