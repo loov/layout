@@ -15,10 +15,16 @@ func nudgeLabels(edges []*ledge, nodes []*lnode, clusters []*lcluster, pad, radi
 	// all the flattened paths in one block
 	n := 0
 	for _, edge := range edges {
-		n += flatLen(edge.Path)
+		if radius > 0 && !edge.AsWire() {
+			n += flatLen(edge.Path)
+		}
 	}
 	points := make(Path, 0, n)
 	for i, edge := range edges {
+		if radius == 0 || edge.AsWire() {
+			paths[i] = edge.Path
+			continue
+		}
 		start := len(points)
 		flat := appendFlatPath(points, edge.Path, radius, pad)
 		if len(edge.Path) < 3 {
@@ -122,7 +128,16 @@ func nudgeLabels(edges []*ledge, nodes []*lnode, clusters []*lcluster, pad, radi
 				u := d.Unit()
 				n := Vector{-u.Y, u.X}
 				off := pad + reach(n, edge.LabelRadius)
-				for t := Length(0); t <= l; t += pad {
+				// Sampling every pad on a long pinned line can exhaust memory,
+				// or stop advancing when pad is below floating point precision.
+				// Divide a bounded number of samples among the path segments.
+				budget := max(1, 4096/(len(own)-1))
+				step := max(pad, l/Length(budget))
+				for k := 0; k <= budget; k++ {
+					t := Length(k) * step
+					if t > l {
+						break
+					}
 					p := a.Add(u.Scale(t))
 					dist := float64(p.Sub(base).Len())
 					spots = append(spots, spot{p.Add(n.Scale(off)), dist}, spot{p.Add(n.Scale(-off)), dist})
@@ -292,10 +307,7 @@ func (l *Layout) clearEndLabels() {
 		if e.Invisible || len(p.Path) < 2 {
 			continue
 		}
-		paths[i] = p.Path
-		if l.Graph.Splines == SplinesRounded && !e.AsWire() {
-			paths[i] = flattenPath(p.Path, l.Graph.CornerRadius(), l.Graph.EdgePadding)
-		}
+		paths[i] = l.Graph.drawnPath(e, p.Path)
 		first, last := p.Path[0], p.Path[len(p.Path)-1]
 		for k, label := range p.Labels(e) {
 			if label.Text == "" {

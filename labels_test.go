@@ -256,3 +256,21 @@ func TestEndLabels(t *testing.T) {
 		})
 	}
 }
+
+func TestLongPinnedLabel(t *testing.T) {
+	g := layout.NewGraph()
+	g.EdgePadding = .0001
+	g.Splines = layout.SplinesPolyline
+	e := g.Edge("a", "b")
+	e.Label = "x"
+	e.From.Pos = &layout.Vector{}
+	e.To.Pos = &layout.Vector{X: 1e8}
+	g.Node("block").Pos = &layout.Vector{X: 5e7}
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Graph.CornerRadius() != 0 || layout.Diagnose(l).LabelOverlaps != 0 {
+		t.Fatal(l.Edges)
+	}
+}

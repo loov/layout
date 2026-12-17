@@ -89,8 +89,14 @@ func NewDigraph() *Graph {
 }
 
 // CornerRadius returns the radius that rounded splines, see
-// SplinesRounded, round the corners of edge paths by.
-func (graph *Graph) CornerRadius() Length { return 2 * graph.RowPadding }
+// SplinesRounded, round the corners of edge paths by. It is zero for
+// straight segments.
+func (graph *Graph) CornerRadius() Length {
+	if graph.Splines != SplinesRounded {
+		return 0
+	}
+	return 2 * graph.RowPadding
+}
 
 // Node finds or creates node with id
 func (graph *Graph) Node(id string) *Node {

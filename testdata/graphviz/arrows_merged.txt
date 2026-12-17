@@ -25,25 +25,23 @@
 │ rcrow      rcrowrcrow
 ╰─────────▶●───────────▶●
 
-      diamond   diamonddiamond
-●────────────▶●───────────────────▶●
+      diamond    diamonddiamond
+●─────────────▶●───────────────────▶●
 │
-│               ldiamondldiamond
-├────────────▶●───────────────────▶●
-│     ldiamond
+│     ldiamond   ldiamondldiamond
+├─────────────▶●───────────────────▶●
 │
-│               rdiamondrdiamond
-├────────────▶●───────────────────▶●
-│    rdiamond
-│               oldiamondoldiamond
-├────────────▶●───────────────────▶●
-│   oldiamond
-│               ordiamondordiamond
-├────────────▶●───────────────────▶●
-│  ordiamond
+│    rdiamond    rdiamondrdiamond
+├─────────────▶●───────────────────▶●
 │
-│ odiamond      odiamondodiamond
-╰────────────▶●───────────────────▶●
+│   oldiamond    oldiamondoldiamond
+├─────────────▶●───────────────────▶●
+│
+│  ordiamond     ordiamondordiamond
+├─────────────▶●───────────────────▶●
+│
+│ odiamond       odiamondodiamond
+╰─────────────▶●───────────────────▶●
 
 
 dot    dotdot
@@ -84,15 +82,14 @@ none  nonenone
        normal   normalnormal
 ●────────────▶●─────────────────▶●
 │
-│               lnormallnormal
+│     lnormal   lnormallnormal
 ├────────────▶●─────────────────▶●
-│     lnormal
-│               rnormalrnormal
+│
+│    rnormal    rnormalrnormal
 ├────────────▶●─────────────────▶●
-│    rnormal
-│               olnormalolnormal
+│
+│   olnormal    olnormalolnormal
 ├────────────▶●─────────────────▶●
-│   olnormal
 │
 │  ornormal     ornormalornormal
 ├────────────▶●─────────────────▶●

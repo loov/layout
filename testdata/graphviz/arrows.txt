@@ -37,9 +37,8 @@
 │     oldiamond   oldiamondoldiamond
 ├──────────────▶●───────────────────▶●
 │
-│                 ordiamondordiamond
+│  ordiamond      ordiamondordiamond
 ├──────────────▶●───────────────────▶●
-│  ordiamond
 │
 │ odiamond        odiamondodiamond
 ╰──────────────▶●───────────────────▶●

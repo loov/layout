@@ -420,11 +420,7 @@ func (svg *writer) writeEdge(graph *layout.Graph, edge *layout.Edge, path layout
 
 	svg.write(" stroke='%v'", dkcolor(edge.LineColor))
 	svg.writeStroke(edge.LineWidth, edge.LineStyle)
-	radius := graph.CornerRadius()
-	if graph.Splines == layout.SplinesPolyline || graph.Splines == layout.SplinesOrtho {
-		radius = 0
-	}
-	svg.write(" d='%v'>", roundedPath(path.Path, radius, graph.EdgePadding))
+	svg.write(" d='%v'>", roundedPath(path.Path, graph.CornerRadius(), graph.EdgePadding))
 
 	if edge.Tooltip != "" {
 		svg.write("<title>%v</title>", escapeString(edge.Tooltip))

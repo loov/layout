@@ -1,14 +1,14 @@
-┌─────────────────────┐                            ┌────────────────┐
-│       changes       │◀┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┤     stash      │              ┌────────────────────┐ git push    ┌───────────────┐
-│ in the working tree │                            │────────────────│            ┌▶│      HEAD of       ├┈┈┈┈┈┈┈┈┈┈┈┈▶│ remote branch │
-│─────────────────────├┈┈┈┈┈┈┈┈git stash [push]┈┈┈▶│ To view:       │            ┊ │────────────────────│      ┌┈┈┈┈┈┈┤               │
-│ To view:            │                        ┈┐  │ git stash list │            ┊ │ the current branch │◀┈┈┈┈┈┘      └───────────────┘
-│ git diff            ├┈┈┈┈┈┐                   ┊  └────────────────┘            ┊ │────────────────────│ git pull
-└──────────┬──────────┘     ┊                   ┊                                ┊ │ To view:           │          ┌─────────────────────┐
-           ┊                ┊git add ...        ┊┌───────────────────┐ git commit┊ │ git show           │◀┈┈┈┈┈┈┈┈┈┤   local branches    │
-           ┊git restore ... ┊git reset          └┤   staging area    ├┈┈┈┈┈┈┈┈┈┈┈┘ │ git log            │          │─────────────────────│
-           ┊                ┊                    │  (cache, index)   │             │────────────────────│          │ To view:            │
-           ▼                └┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈▶│───────────────────│             │ To change branch:  │          │ git branch [--list] │
-        discard                                  │ To view:          │             │ git switch ...     │          └─────────────────────┘
+┌─────────────────────┐                            ┌────────────────┐                                     git push  ┌───────────────┐
+│       changes       │◀┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┤     stash      │              ┌────────────────────┐┌┈┈┈┈┈┈┈┈┈▶│ remote branch │
+│ in the working tree │                            │────────────────│            ┌▶│      HEAD of       ├┘         ┌┤               │
+│─────────────────────├┈┈┈┈┈┈┈┈git stash [push]┈┈┈▶│ To view:       │            ┊ │────────────────────│  git pull┊└───────────────┘
+│ To view:            │                        ┈┐  │ git stash list │            ┊ │ the current branch │◀┈┈┈┈┈┈┈┈┈┘
+│ git diff            ├┈┈┈┈┈┐                   ┊  └────────────────┘            ┊ │────────────────────│
+└──────────┬──────────┘     ┊                   ┊                                ┊ │ To view:           │        ┌─────────────────────┐
+           ┊                ┊git add ...        ┊┌───────────────────┐ git commit┊ │ git show           │◀┈┈┈┈┈┈┈┤   local branches    │
+           ┊git restore ... ┊git reset          └┤   staging area    ├┈┈┈┈┈┈┈┈┈┈┈┘ │ git log            │        │─────────────────────│
+           ┊                ┊                    │  (cache, index)   │             │────────────────────│        │ To view:            │
+           ▼                └┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈▶│───────────────────│             │ To change branch:  │        │ git branch [--list] │
+        discard                                  │ To view:          │             │ git switch ...     │        └─────────────────────┘
                                                  │ git diff --staged │             │ git checkout ...   │
                                                  └───────────────────┘             └────────────────────┘

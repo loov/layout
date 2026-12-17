@@ -213,10 +213,7 @@ func newDiagnosis(graph *lgraph) *diagnosis {
 
 // drawn returns the path of edge as drawn, rounded corners flattened
 func (d *diagnosis) drawn(edge *ledge) Path {
-	if d.graph.Splines == SplinesRounded && !edge.AsWire() {
-		return flattenPath(edge.Path, d.graph.CornerRadius(), d.graph.EdgePadding)
-	}
-	return edge.Path
+	return d.graph.drawnPath(&edge.Edge, edge.Path)
 }
 
 // wires measures the wires of the layout as trees, and notes which edges

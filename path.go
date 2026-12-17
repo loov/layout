@@ -8,6 +8,14 @@ import (
 	"github.com/loov/layout/internal/draw"
 )
 
+// drawnPath follows the same rounding rule as the SVG writer.
+func (graph *Graph) drawnPath(edge *Edge, path Path) Path {
+	if graph.CornerRadius() == 0 || edge.AsWire() {
+		return path
+	}
+	return flattenPath(path, graph.CornerRadius(), graph.EdgePadding)
+}
+
 // flattenPath approximates the rounded corners drawn by the writers
 // (curves cut the given radius from the vertex) with two extra points per
 // corner, the middle one where the curve crosses the bisector.
