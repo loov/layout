@@ -31,6 +31,7 @@ func ExampleWrite() {
 	//   "nodes": [
 	//     {
 	//       "id": "a",
+	//       "label": "a",
 	//       "x": 32,
 	//       "y": 32,
 	//       "width": 32,
@@ -38,6 +39,7 @@ func ExampleWrite() {
 	//     },
 	//     {
 	//       "id": "b",
+	//       "label": "b",
 	//       "x": 32,
 	//       "y": 96,
 	//       "width": 32,

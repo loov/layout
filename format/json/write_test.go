@@ -116,3 +116,25 @@ func TestPortsAndWires(t *testing.T) {
 		t.Errorf("no segment of %v ends at the port %v", out.Wires[0].Segments, start)
 	}
 }
+
+func TestDrawnLabelsAndIDs(t *testing.T) {
+	g := layout.NewGraph()
+	g.Node("_node0")
+	a, b := &layout.Node{Label: "a\x01"}, &layout.Node{Label: "hidden", Shape: layout.PointShape}
+	g.AddNode(a)
+	g.AddNode(b)
+	edge := layout.NewEdge(a, b)
+	edge.Label = "edge\x02"
+	g.AddEdge(edge)
+	g.Clusters = []*layout.Cluster{{Nodes: []*layout.Node{b}}}
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := Convert(l)
+	ns := out.Nodes
+	e := out.Edges[0]
+	if ns[0].Label != "_node0" || ns[1].Label != "a" || ns[2].Label != "" || e.Label != "edge" || e.From == e.To || e.From == ns[0].ID || e.From != ns[1].ID || e.To != ns[2].ID || out.Clusters[0].Nodes[0] != e.To {
+		t.Fatalf("bad export %+v", out)
+	}
+}

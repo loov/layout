@@ -71,3 +71,32 @@ func TestArrowsSetEdgeDirection(t *testing.T) {
 		}
 	}
 }
+
+func TestNodeDefaultsAndIDs(t *testing.T) {
+	g := layout.NewGraph()
+	g.Shape = layout.Box
+	named := g.Node("_node0")
+	named.NoLabel = true
+	a, b := &layout.Node{Label: "a\x01"}, &layout.Node{}
+	g.AddNode(a)
+	g.AddNode(b)
+	e := layout.NewEdge(a, b)
+	e.Label = "edge\x02"
+	g.AddEdge(e)
+	var out bytes.Buffer
+	if err := Write(&out, g); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "�") {
+		t.Fatal("invalid XML label")
+	}
+	gs, err := Parse(&out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ns := gs[0].Nodes
+	edge := gs[0].Edges[0]
+	if ns[0].DefaultLabel() != "" || ns[0].Shape != layout.Box || edge.From != ns[1] || edge.To != ns[2] || edge.Label != "edge" || ns[1].Label != "a" || ns[2].DefaultLabel() != "" {
+		t.Fatalf("bad round trip %+v", gs[0])
+	}
+}

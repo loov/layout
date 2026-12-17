@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/loov/layout"
+	"github.com/loov/layout/format/internal/export"
 )
 
 // Graph is the JSON shape of a laid out graph. The drawing spans Width
@@ -114,6 +115,7 @@ type Cluster struct {
 // Convert builds the JSON shape of a laid out graph.
 func Convert(l *layout.Layout) Graph {
 	graph := l.Graph
+	id := export.NodeIDs(graph.Nodes)
 	lo, hi := l.Extent()
 	out := Graph{
 		ID: graph.ID, Directed: graph.Directed,
@@ -125,7 +127,7 @@ func Convert(l *layout.Layout) Graph {
 	for i, node := range graph.Nodes {
 		box := l.Nodes[i]
 		out.Nodes = append(out.Nodes, Node{
-			ID: node.ID, Label: node.Label, Shape: string(box.Shape),
+			ID: id(node), Label: export.Label(box.Label), Shape: string(box.Shape),
 			X: float64(box.Center.X), Y: float64(box.Center.Y),
 			Width: float64(box.Size.X), Height: float64(box.Size.Y),
 			Invisible: node.Invisible,
@@ -141,7 +143,7 @@ func Convert(l *layout.Layout) Graph {
 
 	for i, edge := range graph.Edges {
 		at := l.Edges[i]
-		e := Edge{From: edge.From.ID, To: edge.To.ID, Directed: edge.Directed, Label: edge.Label, Path: [][2]float64{}, Invisible: edge.Invisible,
+		e := Edge{From: id(edge.From), To: id(edge.To), Directed: edge.Directed, Label: export.Label(edge.Label), Path: [][2]float64{}, Invisible: edge.Invisible,
 			FromPort: edge.FromField, ToPort: edge.ToField, Net: edge.Net}
 		for _, p := range at.Path {
 			e.Path = append(e.Path, [2]float64{float64(p.X), float64(p.Y)})
@@ -150,11 +152,11 @@ func Convert(l *layout.Layout) Graph {
 			e.LabelPos = &[2]float64{float64(at.LabelCenter.X), float64(at.LabelCenter.Y)}
 		}
 		if edge.HeadLabel != "" {
-			e.HeadLabel = edge.HeadLabel
+			e.HeadLabel = export.Label(edge.HeadLabel)
 			e.HeadLabelPos = &[2]float64{float64(at.HeadLabelCenter.X), float64(at.HeadLabelCenter.Y)}
 		}
 		if edge.TailLabel != "" {
-			e.TailLabel = edge.TailLabel
+			e.TailLabel = export.Label(edge.TailLabel)
 			e.TailLabelPos = &[2]float64{float64(at.TailLabelCenter.X), float64(at.TailLabelCenter.Y)}
 		}
 		out.Edges = append(out.Edges, e)
@@ -177,7 +179,7 @@ func Convert(l *layout.Layout) Graph {
 	for i, cluster := range graph.Clusters {
 		box := l.Clusters[i]
 		c := Cluster{
-			ID: cluster.ID, Label: cluster.Label, Nodes: []string{}, Invisible: cluster.Invisible,
+			ID: cluster.ID, Label: export.Label(cluster.Label), Nodes: []string{}, Invisible: cluster.Invisible,
 			X: float64(box.TopLeft.X), Y: float64(box.TopLeft.Y),
 			Width:  float64(box.Size().X),
 			Height: float64(box.Size().Y),
@@ -186,7 +188,7 @@ func Convert(l *layout.Layout) Graph {
 			c.Parent = cluster.Parent.ID
 		}
 		for _, node := range cluster.Nodes {
-			c.Nodes = append(c.Nodes, node.ID)
+			c.Nodes = append(c.Nodes, id(node))
 		}
 		out.Clusters = append(out.Clusters, c)
 	}

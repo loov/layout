@@ -9,6 +9,7 @@ import (
 	"io"
 
 	"github.com/loov/layout"
+	"github.com/loov/layout/format/internal/export"
 )
 
 // The ids of the keys Write declares and Convert fills in
@@ -55,26 +56,35 @@ func Convert(graph *layout.Graph) *Graph {
 		out.EdgeDefault = Undirected
 	}
 
+	id := export.NodeIDs(graph.Nodes)
 	for _, node := range graph.Nodes {
 		outnode := Node{}
-		outnode.ID = node.ID
-		addAttr(&outnode.Attrs, keyNodeLabel, node.DefaultLabel())
-		addAttr(&outnode.Attrs, keyNodeShape, string(node.Shape))
+		outnode.ID = id(node)
+		shape := node.Shape
+		if shape == layout.Auto {
+			shape = graph.Shape
+		}
+		label := export.Label(node.DefaultLabel())
+		if shape == layout.PointShape {
+			label = ""
+		}
+		outnode.Attrs = append(outnode.Attrs, Attr{keyNodeLabel, escapeText(label)})
+		addAttr(&outnode.Attrs, keyNodeShape, string(shape))
 		addAttr(&outnode.Attrs, keyNodeTooltip, node.Tooltip)
-		addYedAttr(&outnode.Attrs, keyNodeGraphics, "y:ShapeNode", "y:NodeLabel", node.DefaultLabel())
+		addYedAttr(&outnode.Attrs, keyNodeGraphics, "y:ShapeNode", "y:NodeLabel", label)
 		out.Node = append(out.Node, outnode)
 	}
 
 	for _, edge := range graph.Edges {
 		outedge := Edge{}
-		outedge.Source = edge.From.ID
-		outedge.Target = edge.To.ID
+		outedge.Source = id(edge.From)
+		outedge.Target = id(edge.To)
 		if directed := edgeDirected(edge); directed != graph.Directed {
 			outedge.Directed = &directed
 		}
-		addAttr(&outedge.Attrs, keyEdgeLabel, edge.Label)
+		addAttr(&outedge.Attrs, keyEdgeLabel, export.Label(edge.Label))
 		addAttr(&outedge.Attrs, keyEdgeTooltip, edge.Tooltip)
-		addYedAttr(&outedge.Attrs, keyEdgeGraphics, "y:PolyLineEdge", "y:EdgeLabel", edge.Label)
+		addYedAttr(&outedge.Attrs, keyEdgeGraphics, "y:PolyLineEdge", "y:EdgeLabel", export.Label(edge.Label))
 		out.Edge = append(out.Edge, outedge)
 	}
 
