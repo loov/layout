@@ -12,8 +12,9 @@ import (
 // Force lays out the graph by stress: every pair of nodes is placed about
 // as far apart as the shortest path between them, then nodes too close
 // for their size are pushed apart. It suits undirected and cyclic graphs
-// where ranks make no sense. Edges are drawn as straight segments between
-// node boundaries.
+// where ranks make no sense. Edges join node boundaries directly. Unless
+// SplinesLine is set, a fixed end facing away from the other node
+// takes a detour around its own node.
 //
 // The graph is not modified. It fails when an edge refers to a node that
 // is not part of the graph.
