@@ -3,6 +3,7 @@ package dot
 import (
 	"fmt"
 	"io"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -109,13 +110,13 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 						p.Offset = port.Pos.X - box.Left()
 					}
 				}
-				s := p.Name + ":" + string(p.Side) + ":" + strconv.FormatFloat(float64(p.Offset), 'g', -1, 64)
+				s := url.QueryEscape(p.Name) + ":" + string(p.Side) + ":" + strconv.FormatFloat(float64(p.Offset), 'g', -1, 64)
 				if p.Stub != 0 {
 					s += ":stub=" + strconv.FormatFloat(float64(p.Stub), 'g', -1, 64)
 				}
 				ports = append(ports, s)
 			}
-			attrs = append(attrs, "ports="+quote(strings.Join(ports, ", ")))
+			attrs = append(attrs, "layoutports="+quote(strings.Join(ports, ", ")))
 		}
 		if node.Peripheries > 1 {
 			attrs = append(attrs, fmt.Sprintf("peripheries=%d", node.Peripheries))
@@ -207,12 +208,8 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 		if edge.Weight != 1 {
 			attrs = append(attrs, "weight="+strconv.FormatFloat(edge.Weight, 'g', -1, 64))
 		}
-		if port := portName(edge.FromField, edge.FromPort); port != "" {
-			attrs = append(attrs, "tailport="+quote(port))
-		}
-		if port := portName(edge.ToField, edge.ToPort); port != "" {
-			attrs = append(attrs, "headport="+quote(port))
-		}
+		attrs = appendPort(attrs, "tailport", edge.From, edge.FromField, edge.FromPort)
+		attrs = appendPort(attrs, "headport", edge.To, edge.ToField, edge.ToPort)
 		attrs = append(attrs, lineAttrs(edge.LineColor, edge.FontColor, edge.LineWidth, edge.LineStyle, false, edge.Invisible)...)
 		if len(attrs) == 0 {
 			write("\t%s %s %s;\n", quote(edge.From.ID), arrow, quote(edge.To.ID))
@@ -301,15 +298,28 @@ func colorID(color layout.Color) string {
 	return fmt.Sprintf(`"#%02x%02x%02x%02x"`, r, g, b, a)
 }
 
-// portName formats a field, compass direction or both for parsePort.
-func portName(field string, side layout.Compass) string {
+// appendPort keeps layout-only names out of Graphviz port attributes.
+func appendPort(attrs []string, key string, node *layout.Node, field string, side layout.Compass) []string {
+	if field == "" && side == layout.CompassAuto {
+		return attrs
+	}
 	if field == "" {
-		return string(side)
+		// A bare compass point can also name a field. Give the reader
+		// an explicit empty field while keeping the native direction.
+		attrs = append(attrs, key+"="+quote(string(side)))
+		if len(node.Ports) > 0 || strings.Contains(node.Label, "<") {
+			attrs = append(attrs, "layout"+key+"="+quote(":"+string(side)))
+		}
+		return attrs
 	}
-	if side == layout.CompassAuto {
-		return field
+	if strings.Contains(field, ":") || slices.ContainsFunc(node.Ports, func(p layout.Port) bool { return p.Name == field }) {
+		key = "layout" + key
+		field = url.QueryEscape(field)
 	}
-	return field + ":" + string(side)
+	if side != layout.CompassAuto {
+		field += ":" + string(side)
+	}
+	return append(attrs, key+"="+quote(field))
 }
 
 // labelID returns a label as a dot HTML string when it is HTML-like with

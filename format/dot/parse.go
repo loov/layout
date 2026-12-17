@@ -25,6 +25,10 @@
 //     tailport, tooltip, pos, lp, and net, which is not Graphviz's: the
 //     net of a schematic the edge is part of, see layout.Edge.Net
 //
+// Write uses layoutports, layoutheadport and layouttailport for custom
+// ports that Graphviz would reject. These attributes use the same syntax
+// with URL query escaping for names containing commas, colons or spaces.
+//
 // When every node has a pos, the positions go into layout.Node.Pos and
 // layout keeps them, like dot -n.
 //
@@ -61,6 +65,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -624,10 +629,10 @@ func (context *parserContext) parseEdge(edgeStmt *ast.EdgeStmt) {
 		if sourcePort != "" || targetPort != "" {
 			var ports []*ast.Attr
 			if sourcePort != "" {
-				ports = append(ports, &ast.Attr{Key: "tailport", Val: sourcePort})
+				ports = append(ports, &ast.Attr{Key: "layouttailport", Val: sourcePort})
 			}
 			if targetPort != "" {
-				ports = append(ports, &ast.Attr{Key: "headport", Val: targetPort})
+				ports = append(ports, &ast.Attr{Key: "layoutheadport", Val: targetPort})
 			}
 			attrs = append(ports, attrs...)
 		}
@@ -666,11 +671,18 @@ func (context *parserContext) mergeStrict(source, target *layout.Node, attrs []*
 		if ok {
 			attrs = slices.Clone(attrs)
 			for i, attr := range attrs {
-				switch attr.Key {
-				case "headport":
-					attrs[i] = &ast.Attr{Key: "tailport", Val: attr.Val}
-				case "tailport":
-					attrs[i] = &ast.Attr{Key: "headport", Val: attr.Val}
+				key, custom := strings.CutPrefix(attr.Key, "layout")
+				switch key {
+				case "headport", "tailport":
+					if key == "headport" {
+						key = "tailport"
+					} else {
+						key = "headport"
+					}
+					if custom {
+						key = "layout" + key
+					}
+					attrs[i] = &ast.Attr{Key: key, Val: attr.Val}
 				}
 			}
 		}
@@ -690,7 +702,7 @@ func vertexPort(v ast.Vertex) string {
 	if !ok || node.Port == nil {
 		return ""
 	}
-	port := unquote(node.Port.ID)
+	port := url.QueryEscape(unquote(node.Port.ID))
 	if node.Port.CompassPoint != ast.CompassPointNone {
 		port += ":" + node.Port.CompassPoint.String()
 	}
@@ -720,7 +732,7 @@ func parseTurns(s string) layout.Turns {
 // parsePorts reads the ports of a node, see layout.Port, apart by commas,
 // each name:side:offset[:stub=length], lengths in points; malformed ones
 // are left out
-func parsePorts(s string) []layout.Port {
+func parsePorts(s string, escaped bool) []layout.Port {
 	var ports []layout.Port
 	for item := range strings.SplitSeq(s, ",") {
 		parts := strings.Split(strings.TrimSpace(item), ":")
@@ -728,6 +740,13 @@ func parsePorts(s string) []layout.Port {
 			continue
 		}
 		p := layout.Port{Name: parts[0]}
+		if escaped {
+			name, err := url.QueryUnescape(p.Name)
+			if err != nil {
+				continue
+			}
+			p.Name = name
+		}
 		switch strings.ToLower(parts[1]) {
 		case "w":
 			p.Side = layout.West
@@ -756,8 +775,15 @@ func parsePorts(s string) []layout.Port {
 }
 
 // parsePort leaves a lone name for portIndex.resolve to disambiguate.
-func parsePort(port string) (string, layout.Compass) {
-	name, side, _ := strings.Cut(port, ":")
+func parsePort(attr *ast.Attr) (string, layout.Compass) {
+	name, side, _ := strings.Cut(attr.Val, ":")
+	if strings.HasPrefix(attr.Key, "layout") {
+		field, err := url.QueryUnescape(name)
+		if err != nil {
+			return "", layout.CompassAuto
+		}
+		name = field
+	}
 	return name, parseCompass(side)
 }
 
@@ -801,8 +827,8 @@ func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlin
 			node.FixedSize = attr.Val == "true" || attr.Val == "shape"
 		case "turns":
 			node.Turns = parseTurns(attr.Val)
-		case "ports":
-			node.Ports = parsePorts(attr.Val)
+		case "ports", "layoutports":
+			node.Ports = parsePorts(attr.Val, attr.Key == "layoutports")
 		case "peripheries":
 			if n, err := strconv.Atoi(attr.Val); err == nil {
 				node.Peripheries = n
@@ -910,10 +936,10 @@ func applyEdgeAttrs(graphID string, edge *layout.Edge, attrs []*ast.Attr) {
 			head = layout.Arrow(attr.Val)
 		case "arrowtail":
 			tail = layout.Arrow(attr.Val)
-		case "headport":
-			edge.ToField, edge.ToPort = parsePort(attr.Val)
-		case "tailport":
-			edge.FromField, edge.FromPort = parsePort(attr.Val)
+		case "headport", "layoutheadport":
+			edge.ToField, edge.ToPort = parsePort(attr)
+		case "tailport", "layouttailport":
+			edge.FromField, edge.FromPort = parsePort(attr)
 		case "fontname":
 			edge.FontName = attr.Val
 		case "fontsize":

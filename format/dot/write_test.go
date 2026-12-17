@@ -422,3 +422,39 @@ func TestWritePortGeometry(t *testing.T) {
 		}
 	}
 }
+
+func TestCustomPortNames(t *testing.T) {
+	g := layout.NewDigraph()
+	a := g.Node("a")
+	a.Shape = layout.Box
+	for i, name := range []string{"x:y", "x,y", " x ", `"a"`, "p:w:0,q", "n", "x%+y"} {
+		a.Ports = append(a.Ports, layout.Port{Name: name, Side: layout.East, Offset: 10})
+		g.Edge("a", fmt.Sprint(i)).FromField = name
+	}
+	g.Edge("a", "compass").FromPort = layout.North
+	var out bytes.Buffer
+	if err := Write(&out, layoutOf(t, g)); err != nil {
+		t.Fatal(err)
+	}
+	gs, err := ParseString(out.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := gs[0].Nodes[0].Ports; !slices.Equal(got, a.Ports) {
+		t.Fatalf("ports %v want %v", got, a.Ports)
+	}
+	for i, want := range g.Edges {
+		if got := gs[0].Edges[i]; got.FromField != want.FromField || got.FromPort != want.FromPort {
+			t.Errorf("%q:%q became %q:%q", want.FromField, want.FromPort, got.FromField, got.FromPort)
+		}
+	}
+	if _, err := exec.LookPath("neato"); err == nil {
+		cmd := exec.Command("neato", "-n2", "-Tsvg")
+		cmd.Stdin = &out
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil || strings.Contains(stderr.String(), "unrecognized") {
+			t.Fatalf("neato %v %s", err, &stderr)
+		}
+	}
+}
