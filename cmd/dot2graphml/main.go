@@ -14,6 +14,7 @@ import (
 	"github.com/loov/layout"
 	"github.com/loov/layout/format/dot"
 	"github.com/loov/layout/format/graphml"
+	"github.com/loov/layout/internal/output"
 )
 
 var (
@@ -42,20 +43,6 @@ func main() {
 		return
 	}
 
-	// the output is created only after parsing, as it may be the input
-	var out io.Writer = os.Stdout
-	if len(args) >= 2 {
-		filename := args[1]
-		file, err := os.Create(filename)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to create %v: %v\n", filename, err)
-			os.Exit(1)
-			return
-		}
-		out = file
-		defer file.Close()
-	}
-
 	for _, graph := range graphs {
 		for _, node := range graph.Nodes {
 			if *eraseLabels {
@@ -67,8 +54,8 @@ func main() {
 		}
 	}
 
-	if err := graphml.Write(out, graphs...); err != nil {
-		fmt.Fprintln(os.Stderr, "failed to write output:", err)
+	if err := output.Write(flag.Arg(1), func(w io.Writer) error { return graphml.Write(w, graphs...) }); err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }

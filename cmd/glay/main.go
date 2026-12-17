@@ -26,6 +26,7 @@ import (
 	"github.com/loov/layout/format/json"
 	"github.com/loov/layout/format/svg"
 	"github.com/loov/layout/format/text"
+	"github.com/loov/layout/internal/output"
 )
 
 var (
@@ -71,9 +72,9 @@ func run() (err error) {
 		return errors.New("too many arguments")
 	}
 	input := flag.Arg(0)
-	output := *outfile
-	if output == "" {
-		output = flag.Arg(1)
+	destination := *outfile
+	if destination == "" {
+		destination = flag.Arg(1)
 	}
 	if input == "" || input == "-" {
 		input = "-"
@@ -82,7 +83,7 @@ func run() (err error) {
 		}
 	}
 
-	inFormat, outFormat := detectFormats(input, output)
+	inFormat, outFormat := detectFormats(input, destination)
 	if inFormat == "" || outFormat == "" {
 		flag.Usage()
 		return errors.New("unable to detect input or output format")
@@ -112,7 +113,7 @@ func run() (err error) {
 		return fmt.Errorf("unknown output format %q", outFormat)
 	}
 
-	paths := []string{input, output, *cpuprofile, *memprofile}
+	paths := []string{input, destination, *cpuprofile, *memprofile}
 	for i := 2; i < len(paths); i++ {
 		if paths[i] == "" {
 			continue
@@ -211,18 +212,8 @@ func run() (err error) {
 		return fmt.Errorf("layout failed: %w", err)
 	}
 
-	out := io.Writer(os.Stdout)
-	if output != "" {
-		file, err := os.Create(output)
-		if err != nil {
-			return fmt.Errorf("unable to create file %q: %w", output, err)
-		}
-		defer file.Close()
-		out = file
-	}
-
-	if err := write(out, result); err != nil {
-		return fmt.Errorf("writing %q failed: %w", output, err)
+	if err := output.Write(destination, func(w io.Writer) error { return write(w, result) }); err != nil {
+		return fmt.Errorf("writing %q failed: %w", destination, err)
 	}
 	return nil
 }
