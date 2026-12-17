@@ -16,7 +16,7 @@ func clusterLabel(cluster *layout.Cluster) string {
 	for _, line := range draw.Lines(draw.PlainLabel(cluster.Label)) {
 		texts = append(texts, line.Text)
 	}
-	return strings.Join(texts, " ")
+	return draw.StripStyle(strings.Join(texts, " "))
 }
 
 // clusterLabelWidth returns the columns from a cluster's left corner past

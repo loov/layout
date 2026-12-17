@@ -442,3 +442,13 @@ func missingLabels(l *layout.Layout, drawing string) []string {
 	slices.Sort(missing)
 	return missing
 }
+
+func TestStyledClusterLabel(t *testing.T) {
+	for _, label := range []string{"<<B>TEST</B>>", `<<FONT COLOR="red">TEST</FONT>>`} {
+		g := layout.NewDigraph()
+		g.Clusters = []*layout.Cluster{{Label: label, Nodes: []*layout.Node{g.Node("room for the label")}}}
+		if got := render(t, g); !strings.Contains(got, " TEST ") {
+			t.Errorf("style in label:\n%s", got)
+		}
+	}
+}
