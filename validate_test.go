@@ -98,3 +98,22 @@ func TestLayoutInputs(t *testing.T) {
 		}
 	}
 }
+
+func TestClusterMembership(t *testing.T) {
+	g := layout.NewGraph()
+	a, b, c := g.Node("a"), g.Node("b"), g.Node("c")
+	x := &layout.Cluster{Nodes: []*layout.Node{a, b}}
+	y := &layout.Cluster{Nodes: []*layout.Node{b, c}}
+	g.Clusters = []*layout.Cluster{x, y}
+	if _, err := layout.Hierarchical(g, layout.Options{}); err == nil {
+		t.Fatal("overlapping siblings")
+	}
+	y.Parent = x
+	if _, err := layout.Hierarchical(g, layout.Options{}); err == nil {
+		t.Fatal("missing parent member")
+	}
+	x.Nodes = g.Nodes
+	if _, err := layout.Hierarchical(g, layout.Options{}); err != nil {
+		t.Fatal(err)
+	}
+}

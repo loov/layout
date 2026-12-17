@@ -121,9 +121,32 @@ func (graph *Graph) validate() error {
 		clusters[cluster] = true
 	}
 
+	// Siblings must be disjoint, and every parent includes all nodes
+	// of its children so component splitting keeps the whole tree together.
+	type membership struct {
+		parent *Cluster
+		node   *Node
+	}
+	owners := make(map[membership]*Cluster)
+	for _, cluster := range graph.Clusters {
+		for _, node := range cluster.Nodes {
+			key := membership{cluster.Parent, node}
+			if other := owners[key]; other != nil && other != cluster {
+				return fmt.Errorf("clusters %q and %q share node %v", other.ID, cluster.ID, node)
+			}
+			owners[key] = cluster
+		}
+	}
 	for _, cluster := range graph.Clusters {
 		if err := group(fmt.Sprintf("cluster %q", cluster.ID), cluster.Nodes); err != nil {
 			return err
+		}
+		if parent := cluster.Parent; parent != nil && clusters[parent] {
+			for _, node := range cluster.Nodes {
+				if owners[membership{parent.Parent, node}] != parent {
+					return fmt.Errorf("cluster %q: node %v missing from parent %q", cluster.ID, node, parent.ID)
+				}
+			}
 		}
 		depth := 0
 		for parent := cluster.Parent; parent != nil; parent = parent.Parent {
