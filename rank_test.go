@@ -124,3 +124,27 @@ func TestHangingIgnoresInvisibleEdges(t *testing.T) {
 		t.Fatal("invisible constraint counted as a connected pin")
 	}
 }
+
+func TestParallelRouteClearance(t *testing.T) {
+	g := NewDigraph()
+	g.Edge("a", "b").Weight = 3
+	g.Edge("b", "a").Weight = 7
+	g.Edges[0].MinLen = 3
+	work := newWorkGraph(g)
+	work.assignDefaults()
+	c := newHierComponent(work, Options{})
+	c.build()
+	c.rank()
+	c.order()
+	for _, e := range work.Edges {
+		h, _ := c.hierEdge(e)
+		v := h.Chain[0]
+		if got := c.graph.Weight(h.From, v); got != 2*float32(e.Weight) {
+			t.Errorf("cost %v, want %v", got, 2*e.Weight)
+		}
+		gap := float32(work.EdgePadding)
+		if c.graph.Room[v.ID] != [2]float32{gap, gap} {
+			t.Error("missing room for a turn")
+		}
+	}
+}

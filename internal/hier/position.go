@@ -345,6 +345,15 @@ func brandesKoepf(graph *Graph, left bool) []float32 {
 	return final
 }
 
+// margin includes the turning room of a route at the outside of a
+// rank. A real node needs its extra room only beside another node.
+func (graph *Graph) margin(node *Node, side int) float32 {
+	if node.Virtual {
+		return node.Radius.X + graph.Room[node.ID][side]
+	}
+	return node.Radius.X
+}
+
 // flushLeft moves the graph so that the leftmost node touches x = 0
 func flushLeft(graph *Graph) {
 	if len(graph.Nodes) == 0 {
@@ -352,7 +361,7 @@ func flushLeft(graph *Graph) {
 	}
 	minleft := float32(math.Inf(1))
 	for _, node := range graph.Nodes {
-		minleft = min(minleft, node.Center.X-node.Radius.X)
+		minleft = min(minleft, node.Center.X-graph.margin(node, 0))
 	}
 	for _, node := range graph.Nodes {
 		node.Center.X -= minleft
@@ -415,8 +424,8 @@ func positionGraph(graph *Graph) (s *simplex, lft, rgt int32) {
 	for _, layer := range graph.ByRank {
 		if len(layer) > 0 {
 			first, last := layer[0], layer[len(layer)-1]
-			s.addEdge(lft, int32(first.ID), 0, int32(math.Ceil(float64(first.Radius.X+first.Anchor))))
-			s.addEdge(int32(last.ID), rgt, 0, int32(math.Ceil(float64(last.Radius.X-last.Anchor))))
+			s.addEdge(lft, int32(first.ID), 0, int32(math.Ceil(float64(graph.margin(first, 0)+first.Anchor))))
+			s.addEdge(int32(last.ID), rgt, 0, int32(math.Ceil(float64(graph.margin(last, 1)-last.Anchor))))
 		}
 		for i := 1; i < len(layer); i++ {
 			a, b := layer[i-1], layer[i]

@@ -302,9 +302,42 @@ func (c *hierComponent) addClusters() {
 	hier.AddClusterBorders(c.graph)
 }
 
+// spaceRoutes favors keeping a bundle together. A line through the
+// bundle can cross several routes. Leave a track for each neighboring
+// route to turn, up to one on either side. Each route still carries
+// only its own lanes, see widenParallel.
+func (c *hierComponent) spaceRoutes() {
+	for _, e := range c.graph.Edges() {
+		n := min(3, c.routeCount(e.From, e.To))
+		if e.Flat || n < 2 {
+			continue
+		}
+		if len(e.Chain) == 0 {
+			// Direct routes share a single weight.
+			if first, _ := c.graph.EdgeBetween(e.From, e.To, 0); first == e {
+				c.graph.SetWeight(e.From, e.To, c.graph.Weight(e.From, e.To)*float32(n))
+			}
+			continue
+		}
+		if c.graph.Room == nil {
+			c.graph.Room = map[hier.ID][2]float32{}
+		}
+		cost := c.graph.Weight(e.From, e.Chain[0]) * float32(n)
+		gap := float32(Length(n-1) * c.graphdef.EdgePadding)
+		prev := e.From
+		for _, v := range e.Chain {
+			c.graph.Room[v.ID] = [2]float32{gap, gap}
+			c.graph.SetWeight(prev, v, cost)
+			prev = v
+		}
+		c.graph.SetWeight(prev, e.To, cost)
+	}
+}
+
 // order orders the nodes in ranks, finds the middle virtual node of every
 // labeled edge, which carries the labels, and merges edges
 func (c *hierComponent) order() {
+	c.spaceRoutes()
 	c.graph.ShiftClusters = c.graphdef.Splines != SplinesOrtho
 	hier.OrderRanksN(c.graph, c.opts.OrderIterations, c.opts.OrderGroups)
 
