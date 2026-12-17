@@ -177,7 +177,7 @@ func pickTurns(l *Layout, turnable []*Node) (orient map[*Node]Orientation, hangi
 	fields := map[*Node][]string{} // see hangingPort
 	for i, edge := range l.Graph.Edges {
 		path := l.Edges[i].Path
-		if edge.From == edge.To || len(path) < 2 {
+		if edge.Invisible || edge.From == edge.To || len(path) < 2 {
 			continue
 		}
 		fromPort, toPort := edge.FromPort, edge.ToPort
@@ -296,7 +296,11 @@ type turnEnd struct {
 // that all its ends are at, given the fields of its ends, or "" when it
 // has other ports or ends elsewhere, see pickTurns
 func hangingPort(graph *Graph, node *Node, fields []string) string {
-	if len(node.Ports) == 0 && node.Shape != Record || len(fields) == 0 {
+	shape := node.Shape
+	if shape == Auto {
+		shape = graph.Shape
+	}
+	if len(node.Ports) == 0 && shape != Record || len(fields) == 0 {
 		return ""
 	}
 	ports := make([]string, len(node.Ports))
@@ -315,7 +319,7 @@ func hangingPort(graph *Graph, node *Node, fields []string) string {
 	if len(node.Ports) == 0 {
 		walk(draw.ParseRecord(node.DefaultLabel(), graph.RankDir.Sideways()))
 	}
-	if len(ports) != 2 {
+	if len(ports) != 2 || !slices.Contains(ports, fields[0]) {
 		return ""
 	}
 	for _, f := range fields {

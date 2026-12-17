@@ -104,3 +104,38 @@ func TestTurnTwoPinNet(t *testing.T) {
 		t.Errorf("c is %v turned %v with the wire %v, want lying along it", box.Size, box.Orientation, path)
 	}
 }
+
+func TestTurnInheritedRecord(t *testing.T) {
+	for _, variant := range []string{"inherited", "hidden pin", "hidden edge", "missing pin"} {
+		g := layout.NewDigraph()
+		g.Shape, g.Splines, g.RankDir = layout.Record, layout.SplinesOrtho, layout.LeftToRight
+		c := g.Node("C")
+		if variant != "inherited" {
+			c.Shape = layout.Record
+		}
+		c.Label = "<p1> |C|<p2> "
+		c.Turns = layout.TurnHalf | layout.TurnQuarter
+		e := g.Edge("in", "C")
+		e.ToField, e.ToPort = "p1", layout.North
+		want := layout.Upright
+		switch variant {
+		case "hidden pin", "hidden edge":
+			extra := g.Edge("C", "out")
+			extra.Invisible = true
+			if variant == "hidden pin" {
+				extra.FromField = "p2"
+				extra.FromPort = layout.South
+			}
+		case "missing pin":
+			e.ToField = "other"
+			want = layout.Turned270
+		}
+		l, err := layout.Hierarchical(g, layout.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := l.Node(c).Orientation; got != want {
+			t.Errorf("%s: orientation %v want %v", variant, got, want)
+		}
+	}
+}
