@@ -521,3 +521,25 @@ func TestNodePorts(t *testing.T) {
 		}
 	}
 }
+
+func TestTablePort(t *testing.T) {
+	for _, attr := range []string{"port", "PORT", "port "} {
+		graphs, err := ParseString(`digraph { a [label=<<TABLE><TR><TD ` + attr + `="OutPin">first</TD><TD>second</TD></TR></TABLE>>]; a:OutPin:s -> b }`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		if err := Write(&out, layoutOf(t, graphs[0])); err != nil {
+			t.Fatal(err)
+		}
+		again, err := Parse(&out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range []*layout.Graph{graphs[0], again[0]} {
+			if e := g.Edges[0]; e.FromField != "OutPin" || e.FromPort != layout.South {
+				t.Errorf("%q resolved to %q:%q", attr, e.FromField, e.FromPort)
+			}
+		}
+	}
+}

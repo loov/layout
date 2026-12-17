@@ -207,7 +207,7 @@ func expandLabel(raw string, names ...string) string {
 // of a record or a port of an HTML-like table, is that field, with the
 // compass point of "f1:w", which pins the end to that side of the node,
 // see layout.Edge.FromField; otherwise the port is the compass point alone
-func resolvePort(node *layout.Node, field string, compass layout.Compass) (string, layout.Compass) {
+func resolvePort(node *layout.Node, field string, compass layout.Compass, tables map[*layout.Node]*draw.Record) (string, layout.Compass) {
 	if field == "" {
 		return "", compass
 	}
@@ -216,8 +216,18 @@ func resolvePort(node *layout.Node, field string, compass layout.Compass) (strin
 			return field, layout.CompassAuto // on the side of the port
 		}
 	}
-	label := node.Label
-	if strings.Contains(label, "<"+field+">") || strings.Contains(label, `port="`+field+`"`) {
+	found := strings.Contains(node.Label, "<"+field+">")
+	if node.Shape != layout.Record && draw.IsHTMLLabel(node.Label) {
+		rec, ok := tables[node]
+		if !ok {
+			if label, table := draw.TableRecord(node.Label, false); table {
+				rec = draw.ParseRecord(label, false)
+			}
+			tables[node] = rec
+		}
+		found = rec != nil && rec.Field(field) != nil
+	}
+	if found {
 		if parseCompass(field) == compass {
 			compass = layout.CompassAuto // a field named like a compass point
 		}
@@ -289,9 +299,10 @@ func (context *parserContext) parse(src *ast.Graph) {
 		}
 	}
 
+	tables := map[*layout.Node]*draw.Record{}
 	for _, edge := range context.Graph.Edges {
-		edge.FromField, edge.FromPort = resolvePort(edge.From, edge.FromField, edge.FromPort)
-		edge.ToField, edge.ToPort = resolvePort(edge.To, edge.ToField, edge.ToPort)
+		edge.FromField, edge.FromPort = resolvePort(edge.From, edge.FromField, edge.FromPort, tables)
+		edge.ToField, edge.ToPort = resolvePort(edge.To, edge.ToField, edge.ToPort, tables)
 	}
 	applyGraphAttrs(context.Graph, context.allAttrs)
 	context.pin()
