@@ -130,3 +130,41 @@ func TestBackwardMergesWeightOnce(t *testing.T) {
 		t.Fatalf("got %d edges weighing %v", len(a.Out), g.OutWeight(a))
 	}
 }
+
+func TestDecycleCopies(t *testing.T) {
+	for _, copies := range [][2]int{{2, 1}, {1, 2}} {
+		g := NewGraph()
+		a, b := g.AddNode(), g.AddNode()
+		for range copies[0] {
+			g.AddWeightedEdge(a, b, 3)
+		}
+		for range copies[1] {
+			g.AddWeightedEdge(b, a, 7)
+		}
+		g.Backward = map[[2]ID]bool{{b.ID, a.ID}: true}
+		g.Unseen = map[[2]ID]bool{{b.ID, a.ID}: true}
+		want := g.OutWeight(a) + g.OutWeight(b)
+		Decycle(g)
+		if len(a.Out) != 1 || g.OutWeight(a) != want || len(g.Unseen) > 0 {
+			t.Errorf("%v copies, got %v edges of weight %v, unseen %v", copies, len(a.Out), g.OutWeight(a), g.Unseen)
+		}
+	}
+}
+
+func TestDecycleBothBackward(t *testing.T) {
+	for _, reverse := range []bool{false, true} {
+		g := NewGraph()
+		a, b := g.AddNode(), g.AddNode()
+		if reverse {
+			a, b = b, a
+		}
+		g.AddWeightedEdge(a, b, 3)
+		g.AddWeightedEdge(b, a, 7)
+		g.Backward = map[[2]ID]bool{{b.ID, a.ID}: true, {a.ID, b.ID}: true}
+		g.Unseen = map[[2]ID]bool{{b.ID, a.ID}: true, {a.ID, b.ID}: true}
+		Decycle(g)
+		if g.OutWeight(a) != 10 || len(g.Unseen) != 1 || !g.Unseen[[2]ID{a.ID, b.ID}] {
+			t.Errorf("weight %v, unseen %v", g.OutWeight(a), g.Unseen)
+		}
+	}
+}

@@ -349,6 +349,11 @@ func (c *hierComponent) leadFeedback() {
 	}
 	for i, f := range c.graph.Flat {
 		if c.flatLead[[2]hier.ID{f[1].ID, f[0].ID}] {
+			pair := [2]hier.ID{f[0].ID, f[1].ID}
+			if c.graph.Unseen[pair] {
+				delete(c.graph.Unseen, pair)
+				c.graph.Unseen[[2]hier.ID{f[1].ID, f[0].ID}] = true
+			}
 			c.graph.Flat[i] = [2]*hier.Node{f[1], f[0]}
 		}
 	}

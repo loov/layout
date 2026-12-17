@@ -23,7 +23,11 @@ import (
 // The edges in Backward are reversed first, as the ends they run between
 // ask for.
 func Decycle(graph *Graph) {
-	graph.reverseBackward()
+	if len(graph.Backward) != 0 {
+		graph.reverseEdges(func(src, dst *Node) bool {
+			return graph.Backward[[2]ID{src.ID, dst.ID}]
+		})
+	}
 	if !graph.IsCyclic() {
 		return
 	}
@@ -39,7 +43,15 @@ func Decycle(graph *Graph) {
 			best, bestReversed = seq, reversed
 		}
 	}
-	rebuildFromSequence(graph, best)
+	pos := make([]int, graph.NodeCount())
+	for i, node := range best {
+		pos[node.ID] = i
+	}
+	graph.reverseEdges(func(src, dst *Node) bool { return pos[src.ID] > pos[dst.ID] })
+	for _, node := range graph.Nodes {
+		node.In.Normalize()
+		node.Out.Normalize()
+	}
 }
 
 // reversePostorder returns the reverse postorder of a depth first search
@@ -145,70 +157,50 @@ func siftSequence(graph *Graph, seq Nodes) (_ Nodes, reversed float32) {
 	return seq, reversed
 }
 
-// rebuildFromSequence rebuilds adjacency, weights and minimum lengths so
-// that every edge points forward in seq, dropping self-loops and merging
-// edges that end up the same way
-func rebuildFromSequence(graph *Graph, seq Nodes) {
-	pos := make([]int, graph.NodeCount())
-	for i, node := range seq {
-		pos[node.ID] = i
-	}
-
+// reverseEdges turns the selected edges together, so opposite edges can
+// trade directions. Copies that end up pointing the same way add their
+// weights and stay invisible only if every copy was invisible.
+func (graph *Graph) reverseEdges(reverse func(*Node, *Node) bool) {
 	type rankedEdge struct {
 		src, dst *Node
 		minlen   int32
 		weight   float32
+		unseen   bool
 	}
 	var edges []rankedEdge
-	for _, node := range graph.Nodes {
-		for _, dst := range node.Out {
-			switch {
-			case dst == node:
-				// drop self-loop
-			case pos[node.ID] < pos[dst.ID]:
-				edges = append(edges, rankedEdge{node, dst, graph.MinLen(node, dst), graph.Weight(node, dst)})
-			default:
-				edges = append(edges, rankedEdge{dst, node, graph.MinLen(node, dst), graph.Weight(node, dst)})
+	for _, src := range graph.Nodes {
+		for _, dst := range src.Out {
+			if src == dst {
+				continue
 			}
+			e := rankedEdge{src, dst, graph.MinLen(src, dst), graph.Weight(src, dst), graph.Unseen[[2]ID{src.ID, dst.ID}]}
+			if reverse(src, dst) {
+				e.src, e.dst = dst, src
+			}
+			edges = append(edges, e)
 		}
+		src.In.Clear()
+		src.Out.Clear()
 	}
-	graph.weights = nil
-	graph.minlens = nil
-	for _, node := range graph.Nodes {
-		node.In.Clear()
-		node.Out.Clear()
-	}
+	clear(graph.weights)
+	clear(graph.minlens)
+	clear(graph.Unseen)
 	for _, edge := range edges {
 		src, dst := edge.src, edge.dst
+		pair := [2]ID{src.ID, dst.ID}
 		if slices.Contains(src.Out, dst) {
-			// edges that end up the same way merge, with their weights
 			graph.SetMinLen(src, dst, max(edge.minlen, graph.MinLen(src, dst)))
 			graph.SetWeight(src, dst, graph.Weight(src, dst)+edge.weight)
+			if !edge.unseen {
+				delete(graph.Unseen, pair)
+			}
 			continue
 		}
 		graph.AddEdge(src, dst)
 		graph.SetMinLen(src, dst, edge.minlen)
 		graph.SetWeight(src, dst, edge.weight)
-	}
-
-	for _, node := range graph.Nodes {
-		node.In.Normalize()
-		node.Out.Normalize()
-	}
-}
-
-// reverseBackward reverses the edges in Backward, with their weights and
-// minimum lengths, which add to those of the edges already the other way
-func (graph *Graph) reverseBackward() {
-	if len(graph.Backward) == 0 {
-		return
-	}
-	for _, src := range graph.Nodes {
-		for _, dst := range slices.Clone(src.Out) {
-			if !graph.Backward[[2]ID{src.ID, dst.ID}] || !slices.Contains(src.Out, dst) {
-				continue
-			}
-			graph.reverseEdge(src, dst)
+		if edge.unseen {
+			graph.Unseen[pair] = true
 		}
 	}
 }

@@ -32,19 +32,13 @@ func RankWith(graph *Graph, balance bool) {
 // flipBackwardEdges reverses edges whose target ended up above their source
 // because of rank constraints, keeping every edge pointing down or flat
 func flipBackwardEdges(graph *Graph) {
-	var backward [][2]*Node
+	backward := func(src, dst *Node) bool { return dst.Rank < src.Rank }
 	for _, src := range graph.Nodes {
 		for _, dst := range src.Out {
-			if dst.Rank < src.Rank {
-				backward = append(backward, [2]*Node{src, dst})
+			if backward(src, dst) {
+				graph.reverseEdges(backward)
+				return
 			}
-		}
-	}
-
-	for _, edge := range backward {
-		// a duplicate edge is listed once per copy, the first reverses all
-		if slices.Contains(edge[0].Out, edge[1]) {
-			graph.reverseEdge(edge[0], edge[1])
 		}
 	}
 }
