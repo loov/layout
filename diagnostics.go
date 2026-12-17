@@ -305,13 +305,6 @@ func boxSide(node *lnode, p Vector) Compass {
 	return side
 }
 
-func boolIndex(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 // together reports whether a and b run together on purpose: merged at an
 // end, see Graph.MergeEdges, or part of one wire
 func (d *diagnosis) together(a, b *ledge) bool {
