@@ -49,10 +49,7 @@ func (c *canvas) record(rec *draw.Record, origin layout.Vector, col, row func(la
 // layoutRecord computes the record fields of a node, measuring text as
 // the layout did
 func layoutRecord(graph *layout.Graph, node *layout.Node, box layout.NodeBox) *draw.Record {
-	var lineWidth func(string) float64
-	if graph.MeasureText != nil {
-		lineWidth = func(line string) float64 { return float64(graph.MeasureText(line, node.FontName, box.FontSize)) }
-	}
+	lineWidth := draw.LineWidth(graph.MeasureText, node.FontName, box.FontSize)
 	sideways := graph.RankDir.Sideways()
 	return draw.LayoutRecord(box.Label, sideways, draw.Turn(box.Orientation), float64(box.Size.X), float64(box.Size.Y), float64(graph.LineHeight), float64(box.FontSize), lineWidth)
 }

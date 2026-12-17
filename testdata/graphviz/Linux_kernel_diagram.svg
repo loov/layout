@@ -24,7 +24,7 @@
 <rect x='485.59998' y='600.22' width='158.4' height='90' class='node' fill='#6A9AB1' stroke='#E27DD6' stroke-width='1'></rect><text text-anchor='middle' alignment-baseline='middle' x='564.8' y='621.22' font-size='20' font-family='Helvetica,Arial,sans-serif' fill='#000000'>system run,</text>
 <text text-anchor='middle' alignment-baseline='middle' x='564.8' y='637.22' font-size='20' font-family='Helvetica,Arial,sans-serif' fill='#000000'>modules,</text>
 <text text-anchor='middle' alignment-baseline='middle' x='564.8' y='653.22' font-size='20' font-family='Helvetica,Arial,sans-serif' fill='#000000'>generic</text>
-<text text-anchor='middle' alignment-baseline='middle' x='564.8' y='669.22' font-size='20' font-family='Helvetica,Arial,sans-serif' fill='#000000'>HW access </text>
+<text text-anchor='middle' alignment-baseline='middle' x='564.8' y='669.22' xml:space='preserve' font-size='20' font-family='Helvetica,Arial,sans-serif' fill='#000000'>HW access </text>
 <rect x='485.59998' y='751.02' width='158.4' height='72' class='node' fill='#71809B' stroke='#E27DD6' stroke-width='1'></rect><text text-anchor='middle' alignment-baseline='middle' x='564.8' y='787.02' font-size='24' font-family='Helvetica,Arial,sans-serif' fill='#000000'>bus drivers</text>
 <rect x='485.59998' y='851.82007' width='158.4' height='72' class='node' fill='#777777' stroke='#E27DD6' stroke-width='1'></rect><text text-anchor='middle' alignment-baseline='middle' x='564.8' y='879.82007' font-size='20' font-family='Helvetica,Arial,sans-serif' fill='#FFFFFF'>buses:</text>
 <text text-anchor='middle' alignment-baseline='middle' x='564.8' y='895.82007' font-size='20' font-family='Helvetica,Arial,sans-serif' fill='#FFFFFF'>PCI, USB ...</text>

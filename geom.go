@@ -287,9 +287,15 @@ func simplifyPath(path Path) Path {
 // Length is a distance in points.
 type Length float64
 
-// String formats the length with float32 precision: plenty for drawing,
-// and it hides cross-architecture rounding noise in the last bits.
-func (l Length) String() string { return strconv.FormatFloat(float64(l), 'f', -1, 32) }
+// String hides rounding noise on small drawings. Keep full precision
+// where float32 rounding would move a point by more than a millipoint.
+func (l Length) String() string {
+	bits := 32
+	if l.Abs() >= 1<<14 {
+		bits = 64
+	}
+	return strconv.FormatFloat(float64(l), 'f', -1, bits)
+}
 
 // rect is the rectangle from Min to Max, as image.Rectangle
 type rect struct{ Min, Max Vector }

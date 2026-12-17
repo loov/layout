@@ -237,3 +237,45 @@ func TestWireMembership(t *testing.T) {
 		}
 	}
 }
+
+func TestPinnedPrecisionAndWhitespace(t *testing.T) {
+	g := layout.NewGraph()
+	a, b := g.Node("a"), g.Node("b")
+	a.Pos, b.Pos = &layout.Vector{1000000000, 100}, &layout.Vector{1000000064, 100}
+	a.Label = "test    test"
+	a.FixedSize = true
+	g.Shape = layout.Box
+	g.Edge("a", "b")
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Write(&out, l); err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{"x='999999984'", "M1000000016,100 L1000000048,100", "xml:space='preserve'"} {
+		if !strings.Contains(out.String(), part) {
+			t.Errorf("missing %s", part)
+		}
+	}
+}
+
+func TestPaintParentFirst(t *testing.T) {
+	g := layout.NewGraph()
+	n := g.Node("a")
+	outer := &layout.Cluster{Label: "outer", Nodes: []*layout.Node{n}}
+	inner := &layout.Cluster{Label: "inner", Nodes: outer.Nodes, Parent: outer}
+	g.Clusters = []*layout.Cluster{inner, outer}
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Write(&out, l); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Index(out.String(), ">outer<") >= strings.Index(out.String(), ">inner<") {
+		t.Fatal("child painted before parent")
+	}
+}

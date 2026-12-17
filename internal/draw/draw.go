@@ -134,3 +134,15 @@ func TextSize(text string, lineHeight, fontSize float64, lineWidth func(line str
 	}
 	return w, float64(len(lines)) * max(lineHeight, fontSize)
 }
+
+// LineWidth selects the same record measurement for layout and rendering.
+// A nil result asks TextSize to estimate proportional character widths.
+func LineWidth[T ~float64](measure func(string, string, T) T, font string, size T) func(string) float64 {
+	if measure != nil {
+		return func(line string) float64 { return float64(measure(line, font, size)) }
+	}
+	if IsMonospace(font) {
+		return func(line string) float64 { return MonoLineWidth(line, float64(size)) }
+	}
+	return nil
+}

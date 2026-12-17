@@ -24,7 +24,7 @@
 <text text-anchor='middle' alignment-baseline='middle' x='681.73224' y='413.0929' font-size='14' fill='#000000'>console, 115200</text>
 <text text-anchor='middle' alignment-baseline='middle' x='681.73224' y='429.0929' font-size='14' fill='#000000'>1 → tty1</text>
 <rect x='16.000006' y='40' width='466.48' height='39' class='node' fill='#FFFFFF' stroke='#000000' stroke-width='1'></rect><text text-anchor='middle' alignment-baseline='middle' x='249.24' y='51.5' font-size='14' fill='#000000'>switch</text>
-<text text-anchor='middle' alignment-baseline='middle' x='249.24' y='67.5' font-size='14' fill='#000000'>port-a  port-b  port-c  port-d  port-e  port-f  port-g  port-h  port-i  port-j</text>
+<text text-anchor='middle' alignment-baseline='middle' x='249.24' y='67.5' xml:space='preserve' font-size='14' fill='#000000'>port-a  port-b  port-c  port-d  port-e  port-f  port-g  port-h  port-i  port-j</text>
 <rect x='231.24' y='163' width='36' height='32' class='node' fill='#FFFFFF' stroke='#000000' stroke-width='1'></rect><text text-anchor='middle' alignment-baseline='middle' x='249.24' y='179' font-size='14' fill='#000000'>hub</text>
 <rect x='433.88' y='317.1776' width='48.72' height='32' class='node' fill='#FFFFFF' stroke='#000000' stroke-width='1'></rect><text text-anchor='middle' alignment-baseline='middle' x='458.24' y='333.1776' font-size='14' fill='#000000'>serial</text>
 <rect x='182.76001' y='317.1776' width='50.96' height='32' class='node' fill='#FFFFFF' stroke='#000000' stroke-width='1'></rect><text text-anchor='middle' alignment-baseline='middle' x='208.24' y='333.1776' font-size='14' fill='#000000'>router</text>

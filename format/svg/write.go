@@ -7,7 +7,6 @@ import (
 	stdhtml "html"
 	"io"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -105,8 +104,7 @@ func ltcolor(color layout.Color) string {
 }
 
 func vec(x, y layout.Length) string {
-	return strconv.FormatFloat(float64(x), 'f', -1, 32) + "," +
-		strconv.FormatFloat(float64(y), 'f', -1, 32) + " "
+	return x.String() + "," + y.String() + " "
 }
 
 // roundedPath draws the path as straight segments with rounded corners,
@@ -177,10 +175,7 @@ func drawPoint(v layout.Vector) draw.Point { return draw.Point{X: float64(v.X), 
 // layoutRecord computes the record fields of a node, measuring text as
 // the layout did
 func layoutRecord(graph *layout.Graph, node *layout.Node, box layout.NodeBox) *draw.Record {
-	var lineWidth func(string) float64
-	if graph.MeasureText != nil {
-		lineWidth = func(line string) float64 { return float64(graph.MeasureText(line, node.FontName, box.FontSize)) }
-	}
+	lineWidth := draw.LineWidth(graph.MeasureText, node.FontName, box.FontSize)
 	sideways := graph.RankDir.Sideways()
 	return draw.LayoutRecord(box.Label, sideways, draw.Turn(box.Orientation), float64(box.Size.X), float64(box.Size.Y), float64(graph.LineHeight), float64(box.FontSize), lineWidth)
 }
@@ -230,6 +225,9 @@ func (svg *writer) writeText(graph *layout.Graph, text string, center layout.Vec
 		}
 
 		svg.write("<text text-anchor='%v' alignment-baseline='middle' x='%v' y='%v'", anchor, x, top)
+		if strings.Contains(line.Text, "  ") || strings.TrimSpace(line.Text) != line.Text || strings.Contains(line.Text, "\t") {
+			svg.write(" xml:space='preserve'")
+		}
 		if fontSize != 0 {
 			svg.write(" font-size='%v'", fontSize)
 		}
@@ -365,11 +363,18 @@ func Write(w io.Writer, l *layout.Layout) error {
 // writeClusters draws the frames of the visible clusters with their labels
 func (svg *writer) writeClusters(l *layout.Layout) {
 	graph := l.Graph
-	for i, cluster := range graph.Clusters {
-		if cluster.Invisible {
-			continue
+	painted := map[*layout.Cluster]bool{}
+	var paint func(*layout.Cluster)
+	paint = func(cluster *layout.Cluster) {
+		if cluster == nil || painted[cluster] {
+			return
 		}
-		box := l.Clusters[i]
+		painted[cluster] = true
+		paint(cluster.Parent)
+		if cluster.Invisible {
+			return
+		}
+		box := l.Cluster(cluster)
 		radius := box.Size().Scale(0.5)
 		svg.write("<rect class='cluster' %s", boxAttrs(box.TopLeft.Add(radius), radius))
 		svg.write(" fill='%v'", ltcolor(cluster.FillColor))
@@ -379,6 +384,9 @@ func (svg *writer) writeClusters(l *layout.Layout) {
 			center := layout.Vector{X: (box.TopLeft.X + box.BottomRight.X) / 2, Y: box.TopLeft.Y + graph.LineHeight/2}
 			svg.writeLabel(graph, cluster.Label, center, layout.Vector{X: radius.X, Y: graph.LineHeight / 2}, graph.FontSize, "", nil)
 		}
+	}
+	for _, cluster := range graph.Clusters {
+		paint(cluster)
 	}
 }
 
