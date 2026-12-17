@@ -35,6 +35,7 @@ func TestReversedEdgeRunsOnItsOwnChain(t *testing.T) {
 func TestRepeatedFlatLane(t *testing.T) {
 	g := NewDigraph()
 	e := g.Edge("a", "b")
+	g.Shape, g.Splines = Box, SplinesOrtho
 	g.AddEdge(e)
 	g.SameRank = [][]*Node{g.Nodes}
 	l, err := Hierarchical(g, Options{})
@@ -44,6 +45,16 @@ func TestRepeatedFlatLane(t *testing.T) {
 	for _, p := range l.Edges {
 		if p.Path[0].Y != l.Nodes[0].Center.Y {
 			t.Fatalf("repeated edge shifted off center %v", p.Path)
+		}
+	}
+	e.FromPort = East
+	l, err = Hierarchical(g, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range l.Edges {
+		if p.Path[len(p.Path)-1].Y != l.Nodes[1].Center.Y {
+			t.Fatalf("repeated ported edge shifted off center %v", p.Path)
 		}
 	}
 }

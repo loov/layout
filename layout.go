@@ -287,14 +287,14 @@ func hierarchical(graphdef *lgraph, opts Options) {
 	// the components share it, see lgraph.merged
 	graphdef.merged = map[*ledge][2]int{}
 	left := Length(0)
-	for _, component := range components(graphdef) {
+	for _, component := range components(graphdef, edges) {
 		hierarchicalComponent(component, opts)
 		_, size := component.Bounds()
 		shift := Vector{X: left}
 		for _, node := range component.Nodes {
 			node.Center = node.Center.Add(shift)
 		}
-		for _, edge := range uniqueEdges(component.Edges) {
+		for _, edge := range component.Edges {
 			for i, p := range edge.Path {
 				edge.Path[i] = p.Add(shift)
 			}
@@ -322,7 +322,7 @@ func uniqueEdges(edges []*ledge) []*ledge {
 // components splits the graph into connected components, each a Graph
 // sharing the original nodes, edges and settings. Components are laid out
 // independently and then placed side by side.
-func components(graphdef *lgraph) []*lgraph {
+func components(graphdef *lgraph, edges []*ledge) []*lgraph {
 	index := make(map[*lnode]int, len(graphdef.Nodes))
 	for i, node := range graphdef.Nodes {
 		index[node] = i
@@ -341,7 +341,7 @@ func components(graphdef *lgraph) []*lgraph {
 
 	find := func(n *lnode) *lnode { return graphdef.Nodes[findIndex(index[n])] }
 	union := func(a, b *lnode) { parent[findIndex(index[a])] = findIndex(index[b]) }
-	for _, edge := range graphdef.Edges {
+	for _, edge := range edges {
 		union(edge.From, edge.To)
 	}
 	for _, group := range graphdef.SameRank {
@@ -386,7 +386,7 @@ func components(graphdef *lgraph) []*lgraph {
 		g := sub(node)
 		g.Nodes = append(g.Nodes, node)
 	}
-	for _, edge := range graphdef.Edges {
+	for _, edge := range edges {
 		g := sub(edge.From)
 		g.Edges = append(g.Edges, edge)
 	}
