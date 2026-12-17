@@ -54,14 +54,14 @@ func crossingsByPos(u, v *Node) (uv, vu float32) {
 // before w, and with z after w: the crossings of edges to them from nodes
 // u and v, with u left of v and with v left of u. When they don't
 // overlap, every pair counts the one way.
-func sidesCrossing(ws, zs []int32) (before, after int32) {
+func sidesCrossing(ws, zs []int32) (before, after int64) {
 	switch {
 	case len(ws) == 0 || len(zs) == 0:
 		return 0, 0
 	case zs[len(zs)-1] < ws[0]:
-		return int32(len(ws) * len(zs)), 0
+		return int64(len(ws)) * int64(len(zs)), 0
 	case zs[0] > ws[len(ws)-1]:
-		return 0, int32(len(ws) * len(zs))
+		return 0, int64(len(ws)) * int64(len(zs))
 	}
 	// On larger sides, advance the two bounds of the equal positions
 	// together. Tiny lists are faster to compare directly.
@@ -75,8 +75,8 @@ func sidesCrossing(ws, zs []int32) (before, after int32) {
 			for hi < len(zs) && zs[hi] == w {
 				hi++
 			}
-			before += int32(lo)
-			after += int32(len(zs) - hi)
+			before += int64(lo)
+			after += int64(len(zs) - hi)
 		}
 		return before, after
 	}
