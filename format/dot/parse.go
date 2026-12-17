@@ -171,7 +171,7 @@ func unquoteVertex(v ast.Vertex, literal map[string]bool) {
 
 func unquoteAttrs(attrs []*ast.Attr) {
 	for _, attr := range attrs {
-		if attr.Key != "label" {
+		if attr.Key != "label" && attr.Key != "headlabel" && attr.Key != "taillabel" {
 			attr.Val = unquote(attr.Val)
 		}
 	}
@@ -281,8 +281,11 @@ type strictEdge struct {
 // draws doublecircle and doubleoctagon with two, and tripleoctagon with
 // three, unless peripheries is set
 type outlines struct {
-	shape int  // the outlines of the shape, 0 for one
-	set   bool // peripheries was set explicitly
+	// Keep inherited fill state separate from the computed fill color.
+	filled      bool
+	color, fill layout.Color
+	shape       int  // the outlines of the shape, 0 for one
+	set         bool // peripheries was set explicitly
 	// the shape is plain: plaintext with width and height 0, whatever
 	// they are set to, so that the node is as small as its label
 	plain bool
@@ -815,12 +818,10 @@ func (context *parserContext) ensureVertex(src ast.Vertex) []*layout.Node {
 // applyNodeAttrs applies attrs to node of the graph named graphID;
 // outlines carries what earlier assignments to the node set
 func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlines *outlines) {
-	var color layout.Color
-	filled := false
 	for _, attr := range attrs {
 		switch attr.Key {
 		case "style":
-			filled = strings.Contains(attr.Val, "filled")
+			outlines.filled = hasStyle(attr.Val, "filled")
 			node.Invisible = hasStyle(attr.Val, "invis")
 			setLineStyle(&node.LineStyle, attr.Val)
 		case "fixedsize":
@@ -845,7 +846,7 @@ func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlin
 			node.Label = expandLabel(attr.Val, `\N`, node.ID, `\G`, graphID)
 			node.NoLabel = node.Label == ""
 		case "color":
-			setColor(&color, attr.Val)
+			setColor(&outlines.color, attr.Val)
 			setColor(&node.LineColor, attr.Val)
 		case "fontcolor":
 			setColor(&node.FontColor, attr.Val)
@@ -858,7 +859,7 @@ func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlin
 		case "penwidth":
 			setLength(&node.LineWidth, attr.Val, layout.Point)
 		case "fillcolor":
-			setColor(&node.FillColor, attr.Val)
+			setColor(&outlines.fill, attr.Val)
 		case "width":
 			setLength(&node.MinSize.X, attr.Val, layout.Inch)
 			outlines.width = true
@@ -875,8 +876,9 @@ func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlin
 	}
 
 	// style=filled without fillcolor fills with the outline color
-	if filled && node.FillColor == nil && color != nil {
-		node.FillColor = color
+	node.FillColor = outlines.fill
+	if outlines.filled && node.FillColor == nil {
+		node.FillColor = outlines.color
 	}
 
 	// the shape's outlines unless set otherwise

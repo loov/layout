@@ -482,3 +482,14 @@ func TestExportIdentities(t *testing.T) {
 		t.Fatal(h)
 	}
 }
+
+func TestInheritedFillAndEndEscapes(t *testing.T) {
+	gs, err := ParseString(`digraph {node [style=filled,color=red];a [color=blue];b [style=solid];a -> b [headlabel="\T",taillabel="\H"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := gs[0].Edges[0]
+	if e.From.FillColor == nil || rgba(e.From.FillColor) != rgba(e.From.LineColor) || e.To.FillColor != nil || e.HeadLabel != "a" || e.TailLabel != "b" {
+		t.Fatalf("%v %v %q %q", e.From.FillColor, e.To.FillColor, e.HeadLabel, e.TailLabel)
+	}
+}
