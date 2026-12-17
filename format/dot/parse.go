@@ -30,7 +30,8 @@
 // with URL query escaping for names containing commas, colons or spaces.
 //
 // When every node has a pos, the positions go into layout.Node.Pos and
-// layout keeps them, like dot -n.
+// layout keeps them, like dot -n. It reads turned as the orientation
+// of the pinned node and head_lp and tail_lp as end label positions.
 //
 // Known gaps:
 //
@@ -356,8 +357,10 @@ func (context *parserContext) pin() {
 		for i := range edge.Pos {
 			flip(&edge.Pos[i])
 		}
-		if edge.LabelPos != nil {
-			flip(edge.LabelPos)
+		for _, p := range []*layout.Vector{edge.LabelPos, edge.HeadLabelPos, edge.TailLabelPos} {
+			if p != nil {
+				flip(p)
+			}
 		}
 	}
 }
@@ -826,6 +829,13 @@ func applyNodeAttrs(graphID string, node *layout.Node, attrs []*ast.Attr, outlin
 			setLineStyle(&node.LineStyle, attr.Val)
 		case "fixedsize":
 			node.FixedSize = attr.Val == "true" || attr.Val == "shape"
+		case "turned":
+			for o := layout.Upright; o <= layout.Mirrored|layout.Turned270; o++ {
+				if o.String() == attr.Val {
+					node.Orientation = o
+					break
+				}
+			}
 		case "turns":
 			node.Turns = parseTurns(attr.Val)
 		case "ports", "layoutports":
@@ -915,9 +925,16 @@ func applyEdgeAttrs(graphID string, edge *layout.Edge, attrs []*ast.Attr) {
 			setLineStyle(&edge.LineStyle, attr.Val)
 		case "pos":
 			edge.Pos = parseSpline(attr.Val)
-		case "lp":
+		case "lp", "head_lp", "tail_lp":
 			if p, ok := parsePoint(attr.Val); ok {
-				edge.LabelPos = &p
+				switch attr.Key {
+				case "lp":
+					edge.LabelPos = &p
+				case "head_lp":
+					edge.HeadLabelPos = &p
+				case "tail_lp":
+					edge.TailLabelPos = &p
+				}
 			}
 		case "label", "headlabel", "taillabel":
 			name := edge.From.ID + "--" + edge.To.ID

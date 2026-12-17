@@ -156,6 +156,9 @@ func turnNeighbors(graph *Graph, hanging map[*Node]bool) map[*Node][]*Node {
 // size turns here; free leaves the ports of the nodes that may turn free
 func (graph *lgraph) turn(orient map[*Node]Orientation, free bool) {
 	for _, node := range graph.Nodes {
+		if graph.Pinned {
+			continue
+		}
 		node.orient = orient[node.def]
 		if node.orient.Quarters()%2 == 1 {
 			node.Radius.X, node.Radius.Y = node.Radius.Y, node.Radius.X

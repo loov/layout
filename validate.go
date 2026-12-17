@@ -40,6 +40,8 @@ func (graph *Graph) validate() error {
 		switch {
 		case node == nil:
 			return fmt.Errorf("node %d is nil", i)
+		case node.Orientation > Mirrored|Turned270:
+			return fmt.Errorf("node %d: invalid orientation", i)
 		case known[node]:
 			return fmt.Errorf("node %d repeats %v", i, node)
 		case !fitsGeometry(node.MinSize.X, node.MinSize.Y, node.FontSize, node.LineWidth):
@@ -74,6 +76,11 @@ func (graph *Graph) validate() error {
 			return fmt.Errorf("edge %v: label position %v is not finite", edge, *edge.LabelPos)
 		}
 
+		for _, p := range []*Vector{edge.HeadLabelPos, edge.TailLabelPos} {
+			if p != nil && !finite(p.X, p.Y) {
+				return fmt.Errorf("edge %v: end label position is not finite", edge)
+			}
+		}
 		for _, p := range edge.Pos {
 			if !finite(p.X, p.Y) {
 				return fmt.Errorf("edge %v: path point %v is not finite", edge, p)

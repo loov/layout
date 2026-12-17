@@ -19,6 +19,9 @@ import (
 // The output can be rendered by Graphviz with "neato -n2".
 //
 // Coordinates are in points with the y axis pointing up, as in Graphviz.
+// Write saves the positioned drawing. Rank constraints, original minimum
+// sizes and the choice of allowed turns are lost. Graphviz ignores the
+// custom turned attribute that this package uses for record orientation.
 func Write(w io.Writer, layouts ...*layout.Layout) error {
 	for _, l := range layouts {
 		if err := writeGraph(w, l); err != nil {
@@ -65,16 +68,36 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 	if graph.RankDir != layout.TopToBottom {
 		write("\trankdir=%s;\n", graph.RankDir)
 	}
+	if graph.Splines != "" {
+		write("\tsplines=%s;\n", quote(string(graph.Splines)))
+	}
 	if graph.Background != nil {
 		write("\tbgcolor=%s;\n", colorID(graph.Background))
 	}
 	write("\tbb=\"%s,%s\";\n", pt(layout.Vector{X: lo.X, Y: hi.Y}), pt(layout.Vector{X: hi.X, Y: lo.Y}))
+	textAttrs := func(attrs []string, font string, size layout.Length, tooltip string) []string {
+		if font != "" {
+			attrs = append(attrs, "fontname="+quote(font))
+		}
+		if size > 0 {
+			attrs = append(attrs, "fontsize="+strconv.FormatFloat(float64(size), 'g', -1, 64))
+		}
+		if tooltip != "" {
+			attrs = append(attrs, "tooltip="+quote(tooltip))
+		}
+		return attrs
+	}
 	for i, node := range graph.Nodes {
 		box := l.Nodes[i]
+		extra := layout.Length(max(0, node.Peripheries-1)) * draw.PeripheryGap * 2
 		attrs := []string{
 			"pos=" + quote(pt(box.Center)),
-			"width=" + inches(box.Size.X),
-			"height=" + inches(box.Size.Y),
+			"width=" + inches(box.Size.X-extra),
+			"height=" + inches(box.Size.Y-extra),
+		}
+		attrs = textAttrs(attrs, node.FontName, node.FontSize, node.Tooltip)
+		if node.Image != "" {
+			attrs = append(attrs, "image="+quote(node.Image))
 		}
 		if node.FixedSize {
 			attrs = append(attrs, "fixedsize=true")
@@ -103,18 +126,7 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 		}
 		if len(node.Ports) > 0 {
 			var ports []string
-			for j, p := range node.Ports {
-				// Pinned nodes load upright, so write the turned positions.
-				if box.Orientation != layout.Upright {
-					port := box.Ports[j]
-					p.Side = port.Side
-					switch p.Side {
-					case layout.East, layout.West:
-						p.Offset = port.Pos.Y - box.Top()
-					default:
-						p.Offset = port.Pos.X - box.Left()
-					}
-				}
+			for _, p := range node.Ports {
 				s := url.QueryEscape(p.Name) + ":" + string(p.Side) + ":" + strconv.FormatFloat(float64(p.Offset), 'g', -1, 64)
 				if p.Stub != 0 {
 					s += ":stub=" + strconv.FormatFloat(float64(p.Stub), 'g', -1, 64)
@@ -140,7 +152,10 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 
 	for i, edge := range graph.Edges {
 		at := l.Edges[i]
-		var attrs []string
+		attrs := textAttrs(nil, edge.FontName, edge.FontSize, edge.Tooltip)
+		if edge.MinLen > 0 {
+			attrs = append(attrs, "minlen="+strconv.Itoa(edge.MinLen))
+		}
 		head, tail := edge.HeadMarker(), edge.ArrowTail
 		hasHead, hasTail := head.Drawn(), tail.Drawn()
 		if len(at.Path) >= 2 {

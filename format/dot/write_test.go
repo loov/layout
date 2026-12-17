@@ -493,3 +493,27 @@ func TestInheritedFillAndEndEscapes(t *testing.T) {
 		t.Fatalf("%v %v %q %q", e.From.FillColor, e.To.FillColor, e.HeadLabel, e.TailLabel)
 	}
 }
+
+func TestPinnedDrawingRoundTrip(t *testing.T) {
+	gs, err := ParseString(`graph {a [shape=record,label="<p> AAA|<q> BBB",turns=all]; a:p:n -- b [headlabel=H,taillabel=T,minlen=2]; b [peripheries=2,tooltip=test]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := layoutOf(t, gs[0])
+	var buf bytes.Buffer
+	if err := Write(&buf, before); err != nil {
+		t.Fatal(err)
+	}
+	gs, err = Parse(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := layoutOf(t, gs[0])
+	if before.Nodes[0].Orientation == layout.Upright || before.Nodes[0].Orientation != after.Nodes[0].Orientation || before.Nodes[1].Size != after.Nodes[1].Size || gs[0].Nodes[1].Tooltip != "test" || gs[0].Edges[0].MinLen != 2 {
+		t.Fatalf("%v -> %v", before.Nodes, after.Nodes)
+	}
+	a, b := before.Edges[0], after.Edges[0]
+	if a.HeadLabelCenter.Sub(b.HeadLabelCenter).Len() > 1e-6 || a.TailLabelCenter.Sub(b.TailLabelCenter).Len() > 1e-6 {
+		t.Fatalf("%v -> %v", a, b)
+	}
+}

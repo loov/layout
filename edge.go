@@ -62,6 +62,8 @@ type Edge struct {
 	// pinned graph, see Node.Pos.
 	Pos      Path
 	LabelPos *Vector
+	// HeadLabelPos and TailLabelPos pin the end labels in positioned graphs.
+	HeadLabelPos, TailLabelPos *Vector
 }
 
 // NewEdge creates an edge from one node to another with default styling.

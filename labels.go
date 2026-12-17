@@ -176,6 +176,16 @@ func (graph *lgraph) placeEndLabels() {
 		if edge.Label != "" {
 			placed = append(placed, edge.labelRect())
 		}
+		if graph.Pinned {
+			if edge.HeadLabel != "" && edge.HeadLabelPos != nil {
+				edge.head.pos = *edge.HeadLabelPos
+				placed = append(placed, centeredRect(edge.head.pos, edge.head.radius))
+			}
+			if edge.TailLabel != "" && edge.TailLabelPos != nil {
+				edge.tail.pos = *edge.TailLabelPos
+				placed = append(placed, centeredRect(edge.tail.pos, edge.tail.radius))
+			}
+		}
 	}
 
 	covers := func(r rect) bool {
@@ -209,12 +219,13 @@ func (graph *lgraph) placeEndLabels() {
 		for _, end := range []struct {
 			label    *endLabel
 			text     string
+			pinned   *Vector
 			at, next Vector
 		}{
-			{&edge.head, edge.HeadLabel, edge.Path[n-1], edge.Path[n-2]},
-			{&edge.tail, edge.TailLabel, edge.Path[0], edge.Path[1]},
+			{&edge.head, edge.HeadLabel, edge.HeadLabelPos, edge.Path[n-1], edge.Path[n-2]},
+			{&edge.tail, edge.TailLabel, edge.TailLabelPos, edge.Path[0], edge.Path[1]},
 		} {
-			if end.text == "" {
+			if end.text == "" || graph.Pinned && end.pinned != nil {
 				continue
 			}
 			r := end.label.radius

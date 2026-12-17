@@ -56,6 +56,9 @@ type Node struct {
 	// a Pos, layout keeps them and only routes the edges that have no
 	// Pos of their own, like dot -n; otherwise Pos is ignored.
 	Pos *Vector
+	// Orientation pins the turn in a positioned graph. MinSize is the
+	// size as placed. Port definitions remain in upright coordinates.
+	Orientation Orientation
 }
 
 // NewNode creates a node with the given id and default styling.

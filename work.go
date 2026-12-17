@@ -212,6 +212,15 @@ func newWorkGraph(def *Graph) *lgraph {
 	g.MinRank = group(def.MinRank)
 	g.MaxRank = group(def.MaxRank)
 	g.Pinned = pinned(def)
+	if g.Pinned {
+		for _, n := range g.Nodes {
+			n.orient = n.Orientation
+		}
+		for _, e := range g.Edges {
+			e.FromPort = e.From.orient.Turn(e.FromPort)
+			e.ToPort = e.To.orient.Turn(e.ToPort)
+		}
+	}
 	return g
 }
 
