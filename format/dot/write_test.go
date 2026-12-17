@@ -458,3 +458,27 @@ func TestCustomPortNames(t *testing.T) {
 		}
 	}
 }
+
+func TestExportIdentities(t *testing.T) {
+	g := layout.NewGraph()
+	a, b := layout.NewNode(""), layout.NewNode("")
+	g.Nodes = []*layout.Node{a, b, layout.NewNode("x"), layout.NewNode("x")}
+	g.AddEdge(layout.NewEdge(a, b))
+	g.Clusters = []*layout.Cluster{{ID: "x", Nodes: g.Nodes[:2]}, {ID: "cluster_x", Nodes: g.Nodes[2:]}}
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Write(&out, l); err != nil {
+		t.Fatal(err)
+	}
+	gs, err := Parse(&out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := gs[0]
+	if len(h.Nodes) != 4 || len(h.Clusters) != 2 || h.Edges[0].From == h.Edges[0].To || h.Nodes[0].DefaultLabel() != "" || h.Nodes[3].DefaultLabel() != "x" {
+		t.Fatal(h)
+	}
+}

@@ -2,7 +2,6 @@
 package export
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 
@@ -10,39 +9,55 @@ import (
 	"github.com/loov/layout/internal/draw"
 )
 
-// Label removes alignment marks from labels for formats without line alignment.
+// Label removes private alignment, style and literal-HTML marks.
 func Label(s string) string {
+	s = strings.TrimPrefix(draw.StripStyle(s), "\u200b")
 	return strings.ReplaceAll(strings.ReplaceAll(s, draw.LeftMark, ""), draw.RightMark, "")
 }
 
-// NodeIDs assigns anonymous nodes stable IDs that don't collide with named nodes.
+// NodeIDs preserves the first definition of each name, assigning stable
+// names to anonymous nodes and later definitions with the same name.
 func NodeIDs(nodes []*layout.Node) func(*layout.Node) string {
-	var ids map[*layout.Node]string
-	if slices.ContainsFunc(nodes, func(n *layout.Node) bool { return n.ID == "" }) {
-		ids = make(map[*layout.Node]string)
-		used := make(map[string]bool, len(nodes))
-		for _, n := range nodes {
-			used[n.ID] = true
+	return ids(nodes, "_node", func(n *layout.Node) string { return n.ID })
+}
+
+// ClusterIDs reserves names after applying the prefix DOT requires.
+func ClusterIDs(clusters []*layout.Cluster, dot bool) func(*layout.Cluster) string {
+	prefix := "_cluster"
+	if dot {
+		prefix = "cluster_"
+	}
+	return ids(clusters, prefix, func(c *layout.Cluster) string {
+		if dot && c.ID != "" && !strings.HasPrefix(c.ID, "cluster") {
+			return prefix + c.ID
 		}
-		next := 0
-		for _, n := range nodes {
-			if n.ID != "" || ids[n] != "" {
-				continue
-			}
+		return c.ID
+	})
+}
+
+func ids[T comparable](items []T, prefix string, name func(T) string) func(T) string {
+	used := map[string]bool{}
+	for _, v := range items {
+		used[name(v)] = false
+	}
+	assigned := make(map[T]string, len(items))
+	next := 0
+	for _, v := range items {
+		if assigned[v] != "" {
+			continue
+		}
+		id := name(v)
+		if id == "" || used[id] {
 			for {
-				name := "_node" + strconv.Itoa(next)
+				id = prefix + strconv.Itoa(next)
 				next++
-				if !used[name] {
-					ids[n] = name
+				if _, taken := used[id]; !taken {
 					break
 				}
 			}
 		}
+		assigned[v] = id
+		used[id] = true
 	}
-	return func(n *layout.Node) string {
-		if n.ID != "" {
-			return n.ID
-		}
-		return ids[n]
-	}
+	return func(v T) string { return assigned[v] }
 }

@@ -185,16 +185,17 @@ func Convert(l *layout.Layout) Graph {
 		out.Wires = append(out.Wires, wire)
 	}
 
+	clusterID := export.ClusterIDs(graph.Clusters, false)
 	for i, cluster := range graph.Clusters {
 		box := l.Clusters[i]
 		c := Cluster{
-			ID: cluster.ID, Label: export.Label(cluster.Label), Nodes: []string{}, Invisible: cluster.Invisible,
+			ID: clusterID(cluster), Label: export.Label(cluster.Label), Nodes: []string{}, Invisible: cluster.Invisible,
 			X: float64(box.TopLeft.X), Y: float64(box.TopLeft.Y),
 			Width:  float64(box.Size().X),
 			Height: float64(box.Size().Y),
 		}
 		if cluster.Parent != nil {
-			c.Parent = cluster.Parent.ID
+			c.Parent = clusterID(cluster.Parent)
 		}
 		for _, node := range cluster.Nodes {
 			c.Nodes = append(c.Nodes, id(node))

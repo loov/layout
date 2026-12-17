@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/loov/layout"
+	"github.com/loov/layout/format/internal/export"
 	"github.com/loov/layout/internal/draw"
 )
 
@@ -30,6 +31,8 @@ func Write(w io.Writer, layouts ...*layout.Layout) error {
 // writeGraph writes one laid out graph, see Write
 func writeGraph(w io.Writer, l *layout.Layout) error {
 	graph := l.Graph
+	nodeID := export.NodeIDs(graph.Nodes)
+	clusterID := export.ClusterIDs(graph.Clusters, true)
 	var err error
 	write := func(format string, args ...any) {
 		if err == nil {
@@ -86,7 +89,9 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 				}
 			}
 		}
-		if node.Label != "" || node.NoLabel {
+		if nodeID(node) != node.ID && node.Label == "" && !node.NoLabel {
+			attrs = append(attrs, "label="+quote(node.DefaultLabel()))
+		} else if node.Label != "" || node.NoLabel {
 			label := labelID(node.Label)
 			if shape == layout.Record {
 				label = quote(node.Label)
@@ -130,7 +135,7 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 			attrs = append(attrs, "fillcolor="+colorID(node.FillColor))
 		}
 		attrs = append(attrs, lineAttrs(node.LineColor, node.FontColor, node.LineWidth, node.LineStyle, node.FillColor != nil, node.Invisible)...)
-		write("\t%s [%s];\n", quote(node.ID), strings.Join(attrs, ", "))
+		write("\t%s [%s];\n", quote(nodeID(node)), strings.Join(attrs, ", "))
 	}
 
 	for i, edge := range graph.Edges {
@@ -212,22 +217,16 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 		attrs = appendPort(attrs, "headport", edge.To, edge.ToField, edge.ToPort)
 		attrs = append(attrs, lineAttrs(edge.LineColor, edge.FontColor, edge.LineWidth, edge.LineStyle, false, edge.Invisible)...)
 		if len(attrs) == 0 {
-			write("\t%s %s %s;\n", quote(edge.From.ID), arrow, quote(edge.To.ID))
+			write("\t%s %s %s;\n", quote(nodeID(edge.From)), arrow, quote(nodeID(edge.To)))
 			continue
 		}
-		write("\t%s %s %s [%s];\n", quote(edge.From.ID), arrow, quote(edge.To.ID), strings.Join(attrs, ", "))
+		write("\t%s %s %s [%s];\n", quote(nodeID(edge.From)), arrow, quote(nodeID(edge.To)), strings.Join(attrs, ", "))
 	}
 
 	var writeCluster func(cluster *layout.Cluster, indent string)
 	writeCluster = func(cluster *layout.Cluster, indent string) {
 		// Graphviz draws only subgraphs named cluster* as clusters
-		id := cluster.ID
-		if id == "" {
-			id = strconv.Itoa(slices.Index(graph.Clusters, cluster))
-		}
-		if !strings.HasPrefix(id, "cluster") {
-			id = "cluster_" + id
-		}
+		id := clusterID(cluster)
 		write("%ssubgraph %s {\n", indent, quote(id))
 		if cluster.Label != "" {
 			write("%s\tlabel=%s;\n", indent, labelID(cluster.Label))
@@ -247,7 +246,7 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 			}
 		}
 		for _, node := range cluster.Nodes {
-			write("%s\t%s;\n", indent, quote(node.ID))
+			write("%s\t%s;\n", indent, quote(nodeID(node)))
 		}
 		write("%s}\n", indent)
 	}

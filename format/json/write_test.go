@@ -159,3 +159,21 @@ func TestMarkersAndOmittedEdge(t *testing.T) {
 		t.Fatalf("suppressed edge has a position %+v", got)
 	}
 }
+
+func TestAnonymousParent(t *testing.T) {
+	g := layout.NewGraph()
+	g.Nodes = []*layout.Node{layout.NewNode("x"), layout.NewNode("x")}
+	g.Nodes[0].Label = "\u200b<init>"
+	g.Nodes[1].Label = "\x10bA\x100"
+	g.AddEdge(layout.NewEdge(g.Nodes[0], g.Nodes[1]))
+	parent := &layout.Cluster{Nodes: g.Nodes}
+	g.Clusters = []*layout.Cluster{parent, {Parent: parent, Nodes: g.Nodes[:1]}}
+	l, err := layout.Hierarchical(g, layout.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := Convert(l)
+	if out.Clusters[1].Parent == "" || out.Clusters[1].Parent != out.Clusters[0].ID || out.Edges[0].From == out.Edges[0].To || out.Nodes[0].Label != "<init>" || out.Nodes[1].Label != "A" {
+		t.Fatal(out)
+	}
+}
