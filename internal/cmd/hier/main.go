@@ -1,5 +1,7 @@
 // Command hier runs the hierarchical layout stages one at a time and
-// reports statistics about each, for debugging the layout algorithm.
+// reports statistics about the topology alone. It uses unit edges and
+// unsized nodes and ignores ports, rank constraints and clusters. Use
+// glay to check the positions in the full drawing.
 package main
 
 import (
@@ -16,6 +18,7 @@ import (
 	"github.com/loov/layout"
 	"github.com/loov/layout/format/dot"
 	"github.com/loov/layout/internal/hier"
+	"github.com/loov/layout/internal/output"
 )
 
 var (
@@ -44,7 +47,7 @@ func main() {
 	flag.Parse()
 
 	input := flag.Arg(0)
-	output := flag.Arg(1)
+	destination := flag.Arg(1)
 
 	if input == "" {
 		fmt.Fprintln(os.Stderr, "input is missing")
@@ -135,7 +138,7 @@ func main() {
 	hier.Rank(graph)
 	done()
 	if *verbose {
-		info("  ranks: %-8v   avg: %-8.2f   var: %-8.2f", len(graph.ByRank), rankWidthAverage(graph), rankWidthVariance(graph))
+		info("  ranks: %-8v   avg: %-8.2f   stddev: %-8.2f", len(graph.ByRank), rankWidthAverage(graph), rankWidthStdDev(graph))
 	}
 	dumpRanks(graph)
 
@@ -146,7 +149,7 @@ func main() {
 		info("  nodes: %-8v roots: %-8v", graph.NodeCount(), graph.CountRoots())
 		info("  edges: %-8v links: %-8v", graph.CountEdges(), graph.CountUndirectedLinks())
 		// TODO: add info about crossings
-		info("  ranks: %-8v   avg: %-8.2f   var: %-8.2f", len(graph.ByRank), rankWidthAverage(graph), rankWidthVariance(graph))
+		info("  ranks: %-8v   avg: %-8.2f   stddev: %-8.2f", len(graph.ByRank), rankWidthAverage(graph), rankWidthStdDev(graph))
 	}
 	dumpRanks(graph)
 
@@ -166,22 +169,12 @@ func main() {
 
 	done = stage("OUTPUTTING")
 
-	var out io.Writer
-	if output == "" {
-		out = os.Stdout
-	} else {
-		file, err := os.Create(output)
-		if err != nil {
-			fail("unable to create file %q: %v", output, err)
-		}
-		defer file.Close()
-		out = file
-	}
-
-	// there is no hier -> svg writer, dump the edge matrix
-	_, err = io.WriteString(out, graph.EdgeMatrixString())
+	err = output.Write(destination, func(w io.Writer) error {
+		_, err := io.WriteString(w, graph.EdgeMatrixString())
+		return err
+	})
 	if err != nil {
-		fail("writing %q failed: %v", output, err)
+		fail("writing %q failed: %v", destination, err)
 	}
 	done()
 }
@@ -206,11 +199,14 @@ func dumpRanks(graph *hier.Graph) {
 }
 
 func rankWidthAverage(graph *hier.Graph) float64 {
+	if len(graph.ByRank) == 0 {
+		return 0
+	}
 	return float64(len(graph.Nodes)) / float64(len(graph.ByRank))
 }
 
-func rankWidthVariance(graph *hier.Graph) float64 {
-	if graph.NodeCount() < 2 {
+func rankWidthStdDev(graph *hier.Graph) float64 {
+	if len(graph.ByRank) < 2 {
 		return 0
 	}
 
