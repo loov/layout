@@ -43,9 +43,9 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 	flipY := func(v layout.Vector) layout.Vector { return layout.Vector{X: v.X, Y: lo.Y + hi.Y - v.Y} }
 	pt := func(v layout.Vector) string {
 		v = flipY(v)
-		return strconv.FormatFloat(float64(v.X), 'f', 2, 64) + "," + strconv.FormatFloat(float64(v.Y), 'f', 2, 64)
+		return strconv.FormatFloat(float64(v.X), 'f', -1, 64) + "," + strconv.FormatFloat(float64(v.Y), 'f', -1, 64)
 	}
-	inches := func(l layout.Length) string { return strconv.FormatFloat(float64(l)/layout.Inch, 'f', 3, 64) }
+	inches := func(l layout.Length) string { return strconv.FormatFloat(float64(l)/layout.Inch, 'f', -1, 64) }
 
 	kind := "graph"
 	arrow := "--"
@@ -72,21 +72,43 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 			"width=" + inches(box.Size.X),
 			"height=" + inches(box.Size.Y),
 		}
-		if node.Label != "" || node.NoLabel {
-			attrs = append(attrs, "label="+labelID(node.Label))
+		if node.FixedSize {
+			attrs = append(attrs, "fixedsize=true")
 		}
 		shape := box.Shape
 		if shape == layout.Record && draw.IsHTMLLabel(node.Label) {
-			// A table uses record geometry internally. Writing shape=record
-			// would make the reader flatten its markup, losing its ports.
-			shape = node.Shape
+			// The reader treats shape=record as record syntax even for HTML.
+			if _, table := draw.TableRecord(node.Label, false); table {
+				shape = node.Shape
+				if shape == layout.Record {
+					shape = layout.Auto
+				}
+			}
+		}
+		if node.Label != "" || node.NoLabel {
+			label := labelID(node.Label)
+			if shape == layout.Record {
+				label = quote(node.Label)
+			}
+			attrs = append(attrs, "label="+label)
 		}
 		if shape != layout.Auto {
 			attrs = append(attrs, "shape="+quote(string(shape)))
 		}
 		if len(node.Ports) > 0 {
 			var ports []string
-			for _, p := range node.Ports {
+			for j, p := range node.Ports {
+				// Pinned nodes load upright, so write the turned positions.
+				if box.Orientation != layout.Upright {
+					port := box.Ports[j]
+					p.Side = port.Side
+					switch p.Side {
+					case layout.East, layout.West:
+						p.Offset = port.Pos.Y - box.Top()
+					default:
+						p.Offset = port.Pos.X - box.Left()
+					}
+				}
 				s := p.Name + ":" + string(p.Side) + ":" + strconv.FormatFloat(float64(p.Offset), 'g', -1, 64)
 				if p.Stub != 0 {
 					s += ":stub=" + strconv.FormatFloat(float64(p.Stub), 'g', -1, 64)

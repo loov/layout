@@ -287,7 +287,7 @@ func TestWriteBoundsContainNegativePositions(t *testing.T) {
 	if err := Write(&out, layoutOf(t, g)); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), `bb="-110.00,-60.00,60.00,90.00"`) {
+	if !strings.Contains(out.String(), `bb="-110,-60,60,90"`) {
 		t.Errorf("bounding box does not contain the nodes:\n%s", &out)
 	}
 	graphs, err := Parse(bytes.NewReader(out.Bytes()))
@@ -363,5 +363,62 @@ func TestSuppressedEdgeLabel(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "lp=") || strings.Count(out.String(), `net="n"`) != 2 {
 		t.Fatal(&out)
+	}
+}
+
+func TestRecordSyntax(t *testing.T) {
+	for _, tt := range []struct {
+		shape, defaultShape layout.Shape
+		label, field        string
+	}{
+		{layout.Record, layout.Auto, "<f>", "f"},
+		{layout.Auto, layout.Record, "<foo>|<default>", "default"},
+		{layout.Record, layout.Auto, `<<TABLE><TR><TD PORT="x">x</TD></TR></TABLE>>`, "x"},
+	} {
+		g := layout.NewGraph()
+		g.Shape = tt.defaultShape
+		e := g.Edge("a", "b")
+		e.From.Shape, e.From.Label, e.FromField = tt.shape, tt.label, tt.field
+		var out bytes.Buffer
+		if err := Write(&out, layoutOf(t, g)); err != nil {
+			t.Fatal(err)
+		}
+		gs, err := Parse(&out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := gs[0].Edges[0]; got.From.Label != tt.label || got.FromField != tt.field || layoutOf(t, gs[0]).Nodes[0].Shape != layout.Record {
+			t.Errorf("%q became %q with field %q", tt.label, got.From.Label, got.FromField)
+		}
+	}
+}
+
+func TestWritePortGeometry(t *testing.T) {
+	for _, size := range []layout.Vector{{X: 72, Y: 36}, {X: 16, Y: 8}} {
+		g := layout.NewDigraph()
+		e := g.Edge("a", "b")
+		n := e.From
+		n.MinSize, n.FixedSize, n.NoLabel = size, true, true
+		if size.X == 72 {
+			n.Turns = layout.TurnQuarter | layout.TurnHalf
+		}
+		n.Ports = []layout.Port{{Name: "p", Side: layout.North, Offset: 10, Stub: 5}}
+		e.FromField = "p"
+		before := layoutOf(t, g).Node(n)
+		if n.Turns != 0 && before.Orientation == layout.Upright {
+			t.Fatal("expected a turned port")
+		}
+		var out bytes.Buffer
+		if err := Write(&out, layoutOf(t, g)); err != nil {
+			t.Fatal(err)
+		}
+		gs, err := Parse(&out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		after := layoutOf(t, gs[0]).Nodes[0]
+		if before.Size != after.Size || !slices.Equal(before.Ports, after.Ports) {
+			t.Errorf("before %v after %v", before, after)
+		}
 	}
 }
