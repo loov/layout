@@ -63,6 +63,23 @@ func sidesCrossing(ws, zs []int32) (before, after int32) {
 	case zs[0] > ws[len(ws)-1]:
 		return 0, int32(len(ws) * len(zs))
 	}
+	// On larger sides, advance the two bounds of the equal positions
+	// together. Tiny lists are faster to compare directly.
+	if len(ws) > 4 && len(zs) > 4 {
+		lo, hi := 0, 0
+		for _, w := range ws {
+			for lo < len(zs) && zs[lo] < w {
+				lo++
+			}
+			hi = max(hi, lo)
+			for hi < len(zs) && zs[hi] == w {
+				hi++
+			}
+			before += int32(lo)
+			after += int32(len(zs) - hi)
+		}
+		return before, after
+	}
 	for _, w := range ws {
 		for _, z := range zs {
 			if z < w {

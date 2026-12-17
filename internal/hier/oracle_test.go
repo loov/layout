@@ -263,3 +263,20 @@ func TestCrossingsBruteForce(t *testing.T) {
 		}
 	}
 }
+
+func TestSidesCrossingDuplicates(t *testing.T) {
+	a, b := []int32{0, 1, 1, 3, 7, 9}, []int32{1, 1, 3, 3, 4, 8}
+	var before, after int32
+	for _, w := range a {
+		for _, z := range b {
+			if z < w {
+				before++
+			} else if z > w {
+				after++
+			}
+		}
+	}
+	if x, y := sidesCrossing(a, b); x != before || y != after {
+		t.Errorf("crossings %d, %d, want %d, %d", x, y, before, after)
+	}
+}
