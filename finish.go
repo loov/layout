@@ -226,7 +226,7 @@ func (c *hierComponent) flatPaths(edgePaths map[*hier.Edge]Path, byRank [][]*lno
 
 // placeLoop routes the self-loop edge and places its label
 func (c *hierComponent) placeLoop(edge *ledge, loops *loopCount) {
-	edge.Path = c.graphdef.loopPath(edge, c.loopWidth, c.loopHeight, loops.next(edge), loops.count[edge.From])
+	edge.Path = c.graphdef.loopPath(edge, c.loopWidth, c.loopHeight, loops.next(edge), loops.count[edge.From], true)
 	// beside the far side of the loop
 	loopMid := midpoint(edge.Path[0], edge.Path[len(edge.Path)-1]).Y
 	edge.LabelPos = Vector{X: edge.From.Right() + c.loopWidth + c.graphdef.EdgePadding + edge.LabelRadius.X, Y: loopMid}

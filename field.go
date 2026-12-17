@@ -8,7 +8,8 @@ import (
 )
 
 // resolveFields leaves the ends of edges at fields that their nodes don't
-// have free, see Edge.FromField, as well as those of loops
+// have free, see Edge.FromField. A field on a loop has no other node
+// to face, so take the side across which a record splits.
 func (graph *lgraph) resolveFields() {
 	has := func(node *lnode, field string) bool {
 		if _, ok := node.port(field); ok {
@@ -20,12 +21,20 @@ func (graph *lgraph) resolveFields() {
 		return draw.ParseRecord(node.DefaultLabel(), graph.RankDir.Sideways()).Field(field) != nil
 	}
 
+	loopSide := North
+	if graph.RankDir.Sideways() {
+		loopSide = West
+	}
 	for _, edge := range graph.Edges {
-		if edge.loop() || !has(edge.From, edge.FromField) {
+		if !has(edge.From, edge.FromField) {
 			edge.FromField = ""
+		} else if edge.loop() && edge.FromPort == CompassAuto {
+			edge.FromPort = loopSide
 		}
-		if edge.loop() || !has(edge.To, edge.ToField) {
+		if !has(edge.To, edge.ToField) {
 			edge.ToField = ""
+		} else if edge.loop() && edge.ToPort == CompassAuto {
+			edge.ToPort = loopSide
 		}
 	}
 }
@@ -44,7 +53,11 @@ func (graph *lgraph) drawnFieldOffset(node *lnode, field string) (Vector, bool) 
 	if side {
 		size.X, size.Y = size.Y, size.X
 	}
-	rec := draw.LayoutRecord(node.DefaultLabel(), side, draw.Turn(node.orient), float64(size.X), float64(size.Y),
+	return graph.recordOffset(node, field, size)
+}
+
+func (graph *lgraph) recordOffset(node *lnode, field string, size Vector) (Vector, bool) {
+	rec := draw.LayoutRecord(node.DefaultLabel(), graph.RankDir.Sideways(), draw.Turn(node.orient), float64(size.X), float64(size.Y),
 		float64(graph.LineHeight), float64(node.FontSize), graph.lineWidth(node.FontName, node.FontSize))
 	f := rec.Field(field)
 	if f == nil {
@@ -86,6 +99,16 @@ func (graph *lgraph) fieldEnd(node *lnode, field string, port Compass, next Vect
 	if !ok {
 		return node.Boundary(next)
 	}
+	if fieldSide(port) == CompassAuto {
+		port = North
+		if next.Y > node.Center.Y {
+			port = South
+		}
+	}
+	return node.fieldPoint(d, port)
+}
+
+func (node *lnode) fieldPoint(d Vector, port Compass) Vector {
 	switch fieldSide(port) {
 	case North:
 		return Vector{node.Center.X + d.X, node.Top()}
@@ -93,14 +116,9 @@ func (graph *lgraph) fieldEnd(node *lnode, field string, port Compass, next Vect
 		return Vector{node.Center.X + d.X, node.Bottom()}
 	case West:
 		return Vector{node.Left(), node.Center.Y + d.Y}
-	case East:
+	default:
 		return Vector{node.Right(), node.Center.Y + d.Y}
 	}
-	y := node.Top()
-	if next.Y > node.Center.Y {
-		y = node.Bottom()
-	}
-	return Vector{node.Center.X + d.X, y}
 }
 
 // fieldSide returns the side of a node that the compass point of an end

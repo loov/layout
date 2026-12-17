@@ -7,6 +7,7 @@ import (
 // layoutPinned keeps node positions and gives edges without a path a
 // straight line, labels without a position the middle of their path.
 func layoutPinned(graph *lgraph) {
+	graph.resolveFields()
 	boxClusters(graph)
 	loops := countLoops(graph.Edges)
 	given := map[*ledge]bool{} // label positions that stay
@@ -20,7 +21,7 @@ func layoutPinned(graph *lgraph) {
 			if edge.loop() {
 				// width and height are margins, how far the loop reaches
 				// out from the node: the same on every side, its half width
-				edge.Path = graph.loopPath(edge, edge.From.Radius.X, edge.From.Radius.X, loops.next(edge), loops.count[edge.From])
+				edge.Path = graph.loopPath(edge, edge.From.Radius.X, edge.From.Radius.X, loops.next(edge), loops.count[edge.From], false)
 			} else {
 				// edges between the same nodes run side by side,
 				// shifted across the line between the nodes

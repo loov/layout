@@ -76,15 +76,20 @@ func (p Port) at(radius Vector, o Orientation) (Vector, Compass) {
 	}, o.Turn(p.Side)
 }
 
-// portPoint anchors a generated straight edge or loop. In the rank
-// frame the port lies on the box expanded for stubs until finishPorts.
+// portPoint anchors a generated edge in drawing coordinates. In the
+// rank frame, the loop uses fieldEnd for ports and fields instead.
 func (graph *lgraph) portPoint(node *lnode, field string, side Compass, fallback Vector) Vector {
 	if p, ok := node.port(field); ok {
-		if !node.body.IsZero() {
-			return graph.fieldEnd(node, field, side, fallback)
-		}
 		d, _ := p.at(node.Radius, node.orient)
 		return node.Center.Add(d)
+	}
+	if field != "" && node.Shape == Record {
+		if d, ok := graph.recordOffset(node, field, node.Radius.Scale(2)); ok {
+			if fieldSide(side) == CompassAuto {
+				side = boxSide(node, fallback)
+			}
+			return node.fieldPoint(d, side)
+		}
 	}
 	if side != CompassAuto {
 		return node.CompassPoint(side)

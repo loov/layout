@@ -32,7 +32,7 @@ func (loops *loopCount) next(edge *ledge) int {
 	return k
 }
 
-func (graph *lgraph) loopPath(edge *ledge, width, height Length, k, n int) Path {
+func (graph *lgraph) loopPath(edge *ledge, width, height Length, k, n int, rankFrame bool) Path {
 	node := edge.From
 	right := node.Right() + width
 
@@ -50,8 +50,14 @@ func (graph *lgraph) loopPath(edge *ledge, width, height Length, k, n int) Path 
 
 	// With ports, leave each end straight out to the node box grown by
 	// width and height, then go around it on the shorter side.
-	from := graph.portPoint(node, edge.def.FromField, edge.FromPort, node.Boundary(up))
-	to := graph.portPoint(node, edge.def.ToField, edge.ToPort, node.Boundary(down))
+	point := func(field string, side Compass, fallback Vector) Vector {
+		if rankFrame && field != "" {
+			return graph.fieldEnd(node, field, side, fallback)
+		}
+		return graph.portPoint(node, field, side, fallback)
+	}
+	from := point(edge.FromField, edge.FromPort, node.Boundary(up))
+	to := point(edge.ToField, edge.ToPort, node.Boundary(down))
 	outward := func(p Vector, port Compass) Vector {
 		if graph.Splines == SplinesOrtho {
 			switch fieldSide(port) {

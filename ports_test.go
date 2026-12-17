@@ -286,3 +286,53 @@ func TestFlatSidePortLanes(t *testing.T) {
 		}
 	}
 }
+
+func TestRecordLoopFields(t *testing.T) {
+	for _, pinned := range []bool{false, true} {
+		g := layout.NewGraph()
+		g.Splines = layout.SplinesOrtho
+		n := g.Node("a")
+		n.Shape, n.Label, n.FixedSize, n.MinSize = layout.Record, "<p>A|<q>B", true, layout.Vector{100, 100}
+		if pinned {
+			n.Pos = &layout.Vector{100, 100}
+		}
+		e := g.Edge("a", "a")
+		e.FromField, e.ToField, e.ToPort = "p", "q", layout.North
+		for name, run := range algorithms {
+			l, err := run(g)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, b := l.Edge(e).Path, l.Node(n)
+			if p[0] != (layout.Vector{b.Center.X - 25, b.Top()}) || p[len(p)-1] != (layout.Vector{b.Center.X + 25, b.Top()}) {
+				t.Errorf("%s: wrong record attachments on %v at %v", name, p, b)
+			}
+		}
+	}
+}
+
+func TestPinnedRecordFields(t *testing.T) {
+	for _, dir := range []layout.RankDir{layout.TopToBottom, layout.LeftToRight} {
+		g := layout.NewGraph()
+		g.RankDir = dir
+		e := g.Edge("a", "b")
+		e.FromField = "p"
+		n := e.From
+		n.Shape, n.Label, n.FixedSize, n.MinSize = layout.Record, "<p>A|<q>B", true, layout.Vector{100, 100}
+		n.Pos, e.To.Pos = &layout.Vector{100, 100}, &layout.Vector{100, 300}
+		want := layout.Vector{75, 150}
+		if dir.Sideways() {
+			e.To.Pos = &layout.Vector{300, 100}
+			want = layout.Vector{150, 75}
+		}
+		for name, run := range algorithms {
+			l, err := run(g)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := l.Edge(e).Path[0]; got != want {
+				t.Errorf("%s %s: field at %v, want %v", name, dir, got, want)
+			}
+		}
+	}
+}
