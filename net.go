@@ -158,8 +158,9 @@ func (l *Layout) finishWires() {
 	}
 	for _, id := range order {
 		w := byID[id]
-		w.Segments = joinRuns(w.Segments)
-		w.Junctions = junctionsOf(w.Segments)
+		original := w.Segments
+		w.Segments = joinRuns(original)
+		w.Junctions = junctionsOf(original, w.Segments)
 		l.Wires = append(l.Wires, *w)
 		l.Junctions = append(l.Junctions, w.Junctions...)
 	}
@@ -287,30 +288,28 @@ func joinRuns(segments [][2]Vector) [][2]Vector {
 	return out
 }
 
-// junctionsOf returns the points where three or more runs of a wire meet:
-// the ends of segments, each a run, and the points inside a segment, two
-// runs, where another ends
-func junctionsOf(segments [][2]Vector) []Vector {
-	var ends []Vector
-	arms := map[Vector]int{}
-	for _, s := range segments {
-		for _, p := range s {
-			if arms[p] == 0 {
-				ends = append(ends, p)
-			}
-			arms[p]++
-		}
-	}
+// junctionsOf counts arms on joined runs at original endpoints. Joining
+// can hide all four ends at a branch. A plain crossing has no end there.
+func junctionsOf(original, joined [][2]Vector) []Vector {
+	seen := map[Vector]bool{}
 	var out []Vector
-	for _, p := range ends {
-		n := arms[p]
-		for _, s := range segments {
-			if p != s[0] && p != s[1] && onSegment(p, s[0], s[1]) {
-				n += 2
+	for _, segment := range original {
+		for _, p := range segment {
+			if seen[p] {
+				continue
 			}
-		}
-		if n >= 3 {
-			out = append(out, p)
+			seen[p] = true
+			arms := 0
+			for _, s := range joined {
+				if p == s[0] || p == s[1] {
+					arms++
+				} else if onSegment(p, s[0], s[1]) {
+					arms += 2
+				}
+			}
+			if arms >= 3 {
+				out = append(out, p)
+			}
 		}
 	}
 	return out

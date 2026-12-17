@@ -180,3 +180,33 @@ func TestDiagnoseSplitEnds(t *testing.T) {
 		t.Errorf("label at the end of its wire: split %d, want 0", n)
 	}
 }
+
+func TestWireJunction(t *testing.T) {
+	west, east := layout.Vector{-80, 0}, layout.Vector{80, 0}
+	north, south := layout.Vector{0, -80}, layout.Vector{0, 80}
+	for _, branch := range []bool{true, false} {
+		g := layout.NewGraph()
+		connect := func(from, to string, path layout.Path) {
+			e := g.Edge(from, to)
+			e.Net = "wire"
+			e.From.Pos, e.To.Pos = &path[0], &path[len(path)-1]
+			e.Pos = path
+		}
+		connect("w", "e", layout.Path{west, east})
+		if branch {
+			connect("w", "n", layout.Path{west, {}, north})
+			connect("w", "s", layout.Path{west, {}, south})
+		} else {
+			// A crossing on the same wire without a branch at the origin.
+			connect("w", "n", layout.Path{west, {-80, -80}, north})
+			connect("n", "s", layout.Path{north, south})
+		}
+		l, err := layout.Hierarchical(g, layout.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if branch && (len(l.Junctions) != 1 || !l.Junctions[0].IsZero()) || !branch && len(l.Junctions) != 0 {
+			t.Errorf("branch %v: junctions %v", branch, l.Junctions)
+		}
+	}
+}
