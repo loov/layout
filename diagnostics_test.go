@@ -45,3 +45,24 @@ func TestThroughSupersedesNear(t *testing.T) {
 		}
 	}
 }
+
+func TestCrossingTrunk(t *testing.T) {
+	g := NewGraph()
+	a, b := g.Edge("a", "b"), g.Edge("a", "c")
+	a.Net, b.Net = "wire", "wire"
+	a.From.Pos = &Vector{}
+	a.To.Pos = &Vector{100, 0}
+	b.To.Pos = &Vector{100, 100}
+	a.Pos = Path{{16, 0}, {84, 0}}
+	b.Pos = Path{{16, 0}, {70, 0}, {70, 100}, {84, 100}}
+	f := g.Edge("u", "v")
+	f.From.Pos = &Vector{50, -50}
+	f.To.Pos = &Vector{50, 50}
+	l, err := Hierarchical(g, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := Diagnose(l); d.EdgeCrossings != 1 {
+		t.Fatal(d, d.Details)
+	}
+}

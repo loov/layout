@@ -20,7 +20,8 @@ type Diagnostics struct {
 	// and node: a node other than their own ends, or their own end past
 	// the segment that leaves or reaches it, see Shafts for that one.
 	EdgeThroughNode int
-	// EdgeCrossings counts pairs of edge segments that cross.
+	// EdgeCrossings counts segment crossings. Where several paths
+	// trace one wire or merged trunk, a crossing counts once.
 	EdgeCrossings int
 	// EdgeOverlaps counts pairs of edges running closer than a stroke
 	// width for more than an arrowhead length, which draw as one line.
@@ -408,6 +409,26 @@ func (d *diagnosis) segmentPairs() {
 	type edgePair struct{ a, b *ledge }
 	overlaps := map[edgePair]bool{}
 	parallel := map[edgePair]bool{}
+	// A trunk can occur in several paths, with different endpoints.
+	// Identify each crossing by the two strokes and where they meet.
+	type stroke struct {
+		edge        *ledge
+		wire, group int
+	}
+	line := func(e *ledge) stroke {
+		if id, ok := d.wire[e]; ok {
+			return stroke{wire: id + 1}
+		}
+		if m := d.graph.merged[e]; m != [2]int{} {
+			return stroke{group: max(m[0], m[1])}
+		}
+		return stroke{edge: e}
+	}
+	type crossing struct {
+		a, b stroke
+		at   Vector
+	}
+	seen := map[crossing]bool{}
 	for i, p := range d.segments {
 		for _, q := range d.segments[i+1:] {
 			if p.edge == q.edge {
@@ -425,6 +446,17 @@ func (d *diagnosis) segmentPairs() {
 			// merged edges turn into their trunk together, where their
 			// corners meet
 			if crosses && !together {
+				a, b := line(p.edge), line(q.edge)
+				if a.edge == nil || b.edge == nil {
+					u, v := p.dir(), q.dir()
+					at := p.a.Add(u.Scale(q.a.Sub(p.a).Cross(v) / u.Cross(v)))
+					at.X = Length(math.Round(float64(at.X) / diagEps))
+					at.Y = Length(math.Round(float64(at.Y) / diagEps))
+					if seen[crossing{a, b, at}] || seen[crossing{b, a, at}] {
+						continue
+					}
+					seen[crossing{a, b, at}] = true
+				}
 				d.diag.EdgeCrossings++
 				// angle between the segments
 				u, v := p.dir(), q.dir()
