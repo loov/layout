@@ -91,9 +91,7 @@ func TestGraphviz(t *testing.T) {
 			checkGolden(t, strings.TrimSuffix(file, ".gv")+".svg", graphs[0], layout.Options{})
 
 			for suffix, merge := range map[string]bool{".txt": false, "_merged.txt": true} {
-				graph := *graphs[0]
-				graph.MergeEdges = merge
-				l, err := layout.Hierarchical(&graph, layout.Options{ForText: true})
+				l, err := fixtureText(graphs[0], merge)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -163,6 +161,12 @@ func compareGolden(t *testing.T, path string, got []byte) {
 	}
 }
 
+func fixtureText(g *layout.Graph, merge bool) (*layout.Layout, error) {
+	graph := *g
+	graph.MergeEdges = merge
+	return layout.Hierarchical(&graph, layout.Options{ForText: true})
+}
+
 // TestDiagnostics records layout.Diagnose for every example and fixture in
 // testdata/diagnostics.txt, and laid out for text, as the .txt drawings
 // are, in testdata/diagnostics_text.txt, so that changes in quality show up
@@ -185,27 +189,37 @@ func TestDiagnostics(t *testing.T) {
 	var out, text bytes.Buffer
 	// the total score of each file, to compare experiments at a glance
 	totals := map[*bytes.Buffer]int{}
-	diagnose := func(out *bytes.Buffer, name string, graph *layout.Graph, opts layout.Options) {
-		l, err := layout.Hierarchical(graph, opts)
-		if err != nil {
-			t.Fatal(err)
-		}
-		d := layout.Diagnose(l)
-		totals[out] += d.Score()
-		fmt.Fprintf(out, "%-12s %v\n", name, d)
-		for _, line := range d.Details {
-			t.Logf("%s: %s", name, line)
+	record := func(out *bytes.Buffer, name string) func(*layout.Layout, error) {
+		return func(l *layout.Layout, err error) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := layout.Diagnose(l)
+			totals[out] += d.Score()
+			fmt.Fprintf(out, "%-12s %v\n", name, d)
+			for _, line := range d.Details {
+				t.Logf("%s: %s", name, line)
+			}
 		}
 	}
-
 	for _, name := range names {
-		diagnose(&out, name, examples.Graphs[name](), examples.Options[name])
+		if !strings.HasSuffix(name, "_merged") {
+			record(&out, name)(layout.Hierarchical(examples.Graphs[name](), examples.Options[name]))
+		}
+	}
+	record(&out, "force")(layout.Force(forceCycle(), layout.ForceOptions{}))
+	schematics, err := filepath.Glob("testdata/schematic/*.gv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range schematics {
+		record(&out, "schematic/"+strings.TrimSuffix(filepath.Base(file), ".gv"))(layout.Hierarchical(parse(file), layout.Options{}))
 	}
 
 	// the fixtures by their path in testdata, as examples share their names
 	fixture := func(file string) string { return "graphviz/" + strings.TrimSuffix(filepath.Base(file), ".gv") }
 	for _, file := range files {
-		diagnose(&out, fixture(file), parse(file), layout.Options{})
+		record(&out, fixture(file))(layout.Hierarchical(parse(file), layout.Options{}))
 	}
 	fmt.Fprintf(&out, "%-12s score=%d\n", "total", totals[&out])
 	compareGolden(t, filepath.Join("testdata", "diagnostics.txt"), out.Bytes())
@@ -214,14 +228,13 @@ func TestDiagnostics(t *testing.T) {
 	for _, name := range names {
 		opts := examples.Options[name]
 		opts.ForText = true
-		diagnose(&text, name, examples.Graphs[name](), opts)
+		record(&text, name)(layout.Hierarchical(examples.Graphs[name](), opts))
 	}
 	for _, file := range files {
 		name := fixture(file)
-		diagnose(&text, name, parse(file), layout.Options{ForText: true})
-		merged := parse(file)
-		merged.MergeEdges = true
-		diagnose(&text, name+"_merged", merged, layout.Options{ForText: true})
+		graph := parse(file)
+		record(&text, name)(fixtureText(graph, false))
+		record(&text, name+"_merged")(fixtureText(graph, true))
 	}
 	fmt.Fprintf(&text, "%-12s score=%d\n", "total", totals[&text])
 	compareGolden(t, filepath.Join("testdata", "diagnostics_text.txt"), text.Bytes())

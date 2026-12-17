@@ -11,13 +11,18 @@ import (
 	"github.com/loov/layout/format/svg"
 )
 
-func TestForce(t *testing.T) {
+func forceCycle() *layout.Graph {
 	graph := layout.NewGraph()
 
 	// a 5-cycle plus a pendant node
 	for _, e := range [][2]string{{"A", "B"}, {"B", "C"}, {"C", "D"}, {"D", "E"}, {"E", "A"}, {"A", "F"}} {
 		graph.Edge(e[0], e[1])
 	}
+	return graph
+}
+
+func TestForce(t *testing.T) {
+	graph := forceCycle()
 	l, err := layout.Force(graph, layout.ForceOptions{})
 	if err != nil {
 		t.Fatal(err)
