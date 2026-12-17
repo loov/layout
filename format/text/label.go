@@ -323,16 +323,32 @@ func (c *canvas) freeBeside(x, y, w, h int, path []point) (int, int) {
 	add := func(sx, sy int) {
 		spots = append(spots, spot{sx, sy, point{sx, sy}.dist(point{x, y})})
 	}
+	// Consecutive cells on one run share all but one alignment.
+	// Visit only the new one, preserving the order of distance ties.
 	for k, p := range cells {
-		if alongColAt(cells, k) {
-			for dy := range h {
-				add(p.X+1, p.Y-dy)
-				add(p.X-w, p.Y-dy)
+		vertical := alongColAt(cells, k)
+		n := w
+		if vertical {
+			n = h
+		}
+		lo, hi := 0, n
+		if k > 0 && vertical == alongColAt(cells, k-1) {
+			prev := cells[k-1]
+			if vertical && p.X == prev.X || !vertical && p.Y == prev.Y {
+				if p.X > prev.X || p.Y > prev.Y {
+					hi = 1
+				} else {
+					lo = n - 1
+				}
 			}
-		} else {
-			for dx := range w {
-				add(p.X-dx, p.Y-h)
-				add(p.X-dx, p.Y+1)
+		}
+		for d := lo; d < hi; d++ {
+			if vertical {
+				add(p.X+1, p.Y-d)
+				add(p.X-w, p.Y-d)
+			} else {
+				add(p.X-d, p.Y-h)
+				add(p.X-d, p.Y+1)
 			}
 		}
 	}

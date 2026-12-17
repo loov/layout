@@ -452,3 +452,21 @@ func TestStyledClusterLabel(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkFreeBeside(b *testing.B) {
+	const n = 256
+	c := &canvas{w: 2 * n, h: 3, rows: make(grid, 3)}
+	for i := range c.rows {
+		c.rows[i] = make([]cell, c.w)
+		for j := range c.rows[i] {
+			c.rows[i][j].r = ' '
+		}
+	}
+	path := []point{{1, 1}, {n + 1, 1}}
+	b.ReportAllocs()
+	for b.Loop() {
+		if x, y := c.freeBeside(n, 1, n, 1, path); x != n || y != 0 {
+			b.Fatalf("got %d %d", x, y)
+		}
+	}
+}
