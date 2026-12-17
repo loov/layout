@@ -18,17 +18,16 @@ import (
 // The graph is not modified. It fails when an edge refers to a node that
 // is not part of the graph.
 func Force(graph *Graph, opts ForceOptions) (*Layout, error) {
-	if err := graph.validate(); err != nil {
-		return nil, err
-	}
-	work := newWorkGraph(graph)
-	work.ForText = opts.ForText
-	force(work)
-	work.placeEndLabels()
-	l := work.result()
-	l.placePorts(work)
-	l.finishWires()
-	return l, nil
+	return runLayout(graph, opts.ForText, func(graph *Graph) *Layout {
+		work := newWorkGraph(graph)
+		work.ForText = opts.ForText
+		force(work)
+		work.placeEndLabels()
+		l := work.result()
+		l.placePorts(work)
+		l.finishWires()
+		return l
+	})
 }
 
 // ForceOptions tunes the force-directed layout.

@@ -19,26 +19,38 @@ func finite(values ...Length) bool {
 	return true
 }
 
+// Ranking stores lengths as float32.
+func fitsGeometry(values ...Length) bool {
+	for _, v := range values {
+		if !(v >= -math.MaxFloat32 && v <= math.MaxFloat32) {
+			return false
+		}
+	}
+	return true
+}
+
 // validate checks that every edge connects nodes of the graph and that
 // the sizes, and the positions a pinned layout keeps, are finite
 func (graph *Graph) validate() error {
-	if !finite(graph.LineHeight, graph.FontSize, graph.NodePadding, graph.RowPadding, graph.EdgePadding) {
-		return fmt.Errorf("graph line height, font size or padding is not finite")
+	if !fitsGeometry(graph.LineHeight, graph.FontSize, graph.NodePadding, graph.RowPadding, graph.EdgePadding) {
+		return fmt.Errorf("graph line height, font size or padding is out of range")
 	}
 	known := make(map[*Node]bool, len(graph.Nodes))
 	for i, node := range graph.Nodes {
 		switch {
 		case node == nil:
 			return fmt.Errorf("node %d is nil", i)
-		case !finite(node.MinSize.X, node.MinSize.Y, node.FontSize, node.LineWidth):
-			return fmt.Errorf("node %v: size, font size or line width is not finite", node)
+		case known[node]:
+			return fmt.Errorf("node %d repeats %v", i, node)
+		case !fitsGeometry(node.MinSize.X, node.MinSize.Y, node.FontSize, node.LineWidth):
+			return fmt.Errorf("node %v: size, font size or line width is out of range", node)
 		case node.Pos != nil && !finite(node.Pos.X, node.Pos.Y):
 			return fmt.Errorf("node %v: position %v is not finite", node, *node.Pos)
 		}
 
 		for _, port := range node.Ports {
-			if !finite(port.Offset, port.Stub) {
-				return fmt.Errorf("node %v: port %q offset or stub is not finite", node, port.Name)
+			if !fitsGeometry(port.Offset, port.Stub) {
+				return fmt.Errorf("node %v: port %q offset or stub is out of range", node, port.Name)
 			}
 		}
 		known[node] = true
@@ -54,8 +66,8 @@ func (graph *Graph) validate() error {
 			return fmt.Errorf("edge %v: node %q is not in the graph", edge, edge.From)
 		case !known[edge.To]:
 			return fmt.Errorf("edge %v: node %q is not in the graph", edge, edge.To)
-		case !finite(Length(edge.Weight), edge.FontSize, edge.LineWidth):
-			return fmt.Errorf("edge %v: weight, font size or line width is not finite", edge)
+		case !finite(Length(edge.Weight)) || !fitsGeometry(edge.FontSize, edge.LineWidth):
+			return fmt.Errorf("edge %v: weight, font size or line width is out of range", edge)
 		case edge.MinLen > maxMinLen:
 			return fmt.Errorf("edge %v: minimum length %d is over %d", edge, edge.MinLen, maxMinLen)
 		case edge.LabelPos != nil && !finite(edge.LabelPos.X, edge.LabelPos.Y):
@@ -102,6 +114,9 @@ func (graph *Graph) validate() error {
 	for i, cluster := range graph.Clusters {
 		if cluster == nil {
 			return fmt.Errorf("cluster %d is nil", i)
+		}
+		if clusters[cluster] {
+			return fmt.Errorf("cluster %d repeats %q", i, cluster.ID)
 		}
 		clusters[cluster] = true
 	}

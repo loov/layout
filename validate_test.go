@@ -57,3 +57,44 @@ func TestHierarchicalErrors(t *testing.T) {
 		t.Error("expected an error for a nil endpoint")
 	}
 }
+
+func TestLayoutInputs(t *testing.T) {
+	for name, spoil := range map[string]func(*layout.Graph){
+		"duplicate node":    func(g *layout.Graph) { g.Nodes = append(g.Nodes, g.Nodes[0]) },
+		"duplicate cluster": func(g *layout.Graph) { c := &layout.Cluster{Nodes: g.Nodes}; g.Clusters = []*layout.Cluster{c, c} },
+		"large size":        func(g *layout.Graph) { g.Nodes[0].MinSize.X = 1e40 },
+		"large stub":        func(g *layout.Graph) { g.Nodes[0].Ports = []layout.Port{{Name: "p", Side: layout.East, Stub: 1e40}} },
+		"large padding":     func(g *layout.Graph) { g.RowPadding = 1e40 },
+		"measurement": func(g *layout.Graph) {
+			g.MeasureText = func(string, string, layout.Length) layout.Length { return layout.Length(math.NaN()) }
+		},
+	} {
+		g := layout.NewDigraph()
+		g.Edge("a", "b").Label = "edge"
+		spoil(g)
+		if _, err := layout.Hierarchical(g, layout.Options{}); err == nil {
+			t.Errorf("%s accepted by Hierarchical", name)
+		}
+		if _, err := layout.Force(g, layout.ForceOptions{}); err == nil {
+			t.Errorf("%s accepted by Force", name)
+		}
+	}
+	for _, h := range []layout.Length{0, -1} {
+		g := layout.NewGraph()
+		g.Edge("a", "b")
+		g.LineHeight = h
+		a, err := layout.Force(g, layout.ForceOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := layout.Hierarchical(g, layout.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range []*layout.Layout{a, b} {
+			if l.Graph.LineHeight <= 0 || l.Nodes[0].Size.X <= 0 || math.IsNaN(float64(l.Nodes[0].Center.X)) {
+				t.Fatalf("invalid geometry %v", l.Nodes)
+			}
+		}
+	}
+}

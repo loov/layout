@@ -11,6 +11,9 @@ const fontPerLine = 14.0 / 16
 // graph, its nodes and edges from the graph defaults. Node sizes are
 // estimated from their labels.
 func (graph *lgraph) assignDefaults() {
+	if graph.LineHeight <= 0 {
+		graph.LineHeight = 16 * Point
+	}
 	if graph.FontSize <= 0 {
 		graph.FontSize = graph.LineHeight * fontPerLine
 	}

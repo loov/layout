@@ -111,12 +111,18 @@ func TestNetLoop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(l.Edge(ab).Path) < 2 || len(l.Edge(bc).Path) < 2 {
-		t.Errorf("tree edges have no path: %v, %v", l.Edge(ab).Path, l.Edge(bc).Path)
+	f, err := layout.Force(g, layout.ForceOptions{})
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, e := range []*layout.Edge{ca, ba} {
-		if p := l.Edge(e).Path; len(p) != 0 {
-			t.Errorf("%v closes a loop, has path %v", e, p)
+	for _, l := range []*layout.Layout{l, f} {
+		if len(l.Edge(ab).Path) < 2 || len(l.Edge(bc).Path) < 2 {
+			t.Errorf("tree edges have no path: %v, %v", l.Edge(ab).Path, l.Edge(bc).Path)
+		}
+		for _, e := range []*layout.Edge{ca, ba} {
+			if p := l.Edge(e).Path; len(p) != 0 {
+				t.Errorf("%v closes a loop, has path %v", e, p)
+			}
 		}
 	}
 }

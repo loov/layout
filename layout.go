@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/loov/layout/internal/hier"
@@ -21,14 +22,41 @@ const pointRadius = 3 * Point
 // The graph is not modified. It fails when an edge refers to a node that
 // is not part of the graph.
 func Hierarchical(graph *Graph, opts Options) (*Layout, error) {
+	return runLayout(graph, opts.ForText, func(g *Graph) *Layout {
+		// Pick turns before lifting runs, which can move the parts.
+		orient := turnNodes(g, opts)
+		return layoutTurned(g, opts, orient, turnPass{lift: true})
+	})
+}
+
+// runLayout omits redundant connections while laying out the graph,
+// then restores the caller's edge indices with empty paths for them.
+func runLayout(graph *Graph, forText bool, layout func(*Graph) *Layout) (*Layout, error) {
 	if err := graph.validate(); err != nil {
 		return nil, err
 	}
 	trimmed, loops := withoutNetLoops(graph)
-	// the turns are picked on layouts without lifted runs, see liftRuns,
-	// which moves parts and could sway them
-	orient := turnNodes(trimmed, opts)
-	l := layoutTurned(trimmed, opts, orient, turnPass{lift: true})
+	var measureErr error
+	if graph.MeasureText != nil && !forText {
+		// A bad measurement must not enter the rank or force calculations.
+		g := *trimmed
+		g.MeasureText = func(line, font string, size Length) Length {
+			w := graph.MeasureText(line, font, size)
+			if !fitsGeometry(w) || w < 0 {
+				measureErr = fmt.Errorf("invalid measured width %v for %q", w, line)
+				return 0
+			}
+			return w
+		}
+		trimmed = &g
+	}
+	l := layout(trimmed)
+	if measureErr != nil {
+		return nil, measureErr
+	}
+	if !forText {
+		l.Graph.MeasureText = graph.MeasureText
+	}
 	if loops != nil {
 		l.restoreEdges(graph, loops)
 	}
