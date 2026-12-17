@@ -273,3 +273,79 @@ func (graph *lgraph) placeEndLabels() {
 		}
 	}
 }
+
+// clearEndLabels repairs collisions left after routing and compaction.
+// Keep the label near the same end and leave
+// already clear labels in place.
+func (l *Layout) clearEndLabels() {
+	var boxes []rect
+	type end struct {
+		center    *Vector
+		near, far Vector
+		path      Path
+		index     int
+	}
+	var ends []end
+	paths := make([]Path, len(l.Edges))
+	for i, e := range l.Graph.Edges {
+		p := &l.Edges[i]
+		if e.Invisible || len(p.Path) < 2 {
+			continue
+		}
+		paths[i] = p.Path
+		if l.Graph.Splines == SplinesRounded && !e.AsWire() {
+			paths[i] = flattenPath(p.Path, l.Graph.CornerRadius(), l.Graph.EdgePadding)
+		}
+		first, last := p.Path[0], p.Path[len(p.Path)-1]
+		for k, label := range p.Labels(e) {
+			if label.Text == "" {
+				continue
+			}
+			switch k {
+			case headLabel:
+				ends = append(ends, end{&p.HeadLabelCenter, last, first, paths[i], len(boxes)})
+			case tailLabel:
+				ends = append(ends, end{&p.TailLabelCenter, first, last, paths[i], len(boxes)})
+			}
+			boxes = append(boxes, centeredRect(label.Center, label.Size.Scale(.5)))
+		}
+	}
+	clear := func(box rect, skip int) bool {
+		for i, n := range l.Nodes {
+			if !l.Graph.Nodes[i].Invisible && box.overlaps(n.node().rect(), diagEps) {
+				return false
+			}
+		}
+		for _, path := range paths {
+			if box.grow(-diagEps).hitByPath(path) {
+				return false
+			}
+		}
+		for i, b := range boxes {
+			if i != skip && box.overlaps(b, diagEps) {
+				return false
+			}
+		}
+		return true
+	}
+	for _, e := range ends {
+		b := boxes[e.index]
+		if clear(b, e.index) {
+			continue
+		}
+		radius := b.Max.Sub(b.Min).Scale(.5)
+		step := l.Graph.EdgePadding / 4
+	search:
+		for ring := 1; ring <= 8; ring++ {
+			for _, d := range []Vector{{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}} {
+				at := e.center.Add(d.Scale(Length(ring) * step))
+				box := centeredRect(at, radius)
+				if at.Sub(e.near).Len() < at.Sub(e.far).Len() && box.pathDistance(e.path) <= float64(2*radius.Y) && clear(box, e.index) {
+					*e.center = at
+					boxes[e.index] = box
+					break search
+				}
+			}
+		}
+	}
+}

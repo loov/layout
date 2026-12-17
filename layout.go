@@ -120,6 +120,9 @@ func layoutTurned(graph *Graph, opts Options, orient map[*Node]Orientation, pass
 		}
 	}
 	finishPorts(l, work)
+	if !work.Pinned && slices.ContainsFunc(graph.Edges, func(e *Edge) bool { return e.HeadLabel != "" || e.TailLabel != "" }) {
+		l.clearEndLabels()
+	}
 	l.finishWires()
 	return l, nil
 }

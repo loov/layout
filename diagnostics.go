@@ -82,7 +82,8 @@ type Diagnostics struct {
 	// as two wires.
 	SplitEnds int
 
-	// Details names every counted finding, one per line.
+	// Details names the defects, one per line. Aggregate measurements
+	// such as length, area and total corners have no individual entries.
 	Details []string
 }
 
@@ -130,8 +131,7 @@ func Diagnose(l *Layout) Diagnostics {
 	tl, br := d.graph.Bounds()
 	d.diag.Area = (br.X - tl.X) * (br.Y - tl.Y)
 	d.unbalance()
-	d.farLabels()
-	d.labelOverlaps()
+	d.labels(l)
 	return d.diag
 }
 
@@ -330,7 +330,8 @@ func (d *diagnosis) throughNodes() {
 		node *lnode
 	}
 	through := map[edgeNode]bool{}
-	near := map[edgeNode]bool{}
+	near := map[edgeNode]segment{}
+	var order []edgeNode
 	for _, s := range d.segments {
 		for _, node := range d.nodes {
 			own := node == s.edge.From || node == s.edge.To
@@ -345,12 +346,21 @@ func (d *diagnosis) throughNodes() {
 				through[key] = true
 				d.diag.EdgeThroughNode++
 				d.detail("edge %v through node %v at %v-%v", s.edge, node, s.a, s.b)
-			} else if !own && !through[key] && !near[key] && segmentHitsNode(s.a, s.b, node, d.graph.EdgePadding) {
-				near[key] = true
-				d.diag.EdgeNearNode++
-				d.detail("edge %v near node %v at %v-%v", s.edge, node, s.a, s.b)
+			} else if !own && !through[key] && near[key].edge == nil && segmentHitsNode(s.a, s.b, node, d.graph.EdgePadding) {
+				near[key] = s
+				order = append(order, key)
 			}
 		}
+	}
+	// A later segment can turn a near miss into a hit. Count only the
+	// worst defect for the pair, independent of path direction.
+	for _, key := range order {
+		if through[key] {
+			continue
+		}
+		s := near[key]
+		d.diag.EdgeNearNode++
+		d.detail("edge %v near node %v at %v-%v", key.edge, key.node, s.a, s.b)
 	}
 }
 
@@ -420,9 +430,10 @@ func (d *diagnosis) segmentPairs() {
 				u, v := p.dir(), q.dir()
 				angle := math.Abs(turn(u, v))
 				angle = math.Min(angle, math.Pi-angle)
+				d.detail("edges %v and %v cross at %.0f degrees", p.edge, q.edge, degrees(angle))
 				if angle < 30*degree {
 					d.diag.ShallowCrossings++
-					d.detail("edges %v and %v cross at %.0f degrees", p.edge, q.edge, degrees(angle))
+					d.detail("edges %v and %v cross at a shallow angle", p.edge, q.edge)
 				}
 			}
 			if collinear && !together && !overlaps[pair] {
@@ -640,55 +651,48 @@ func (d *diagnosis) unbalance() {
 	}
 }
 
-// farLabels counts the labels further from their own edge than their
-// height
-func (d *diagnosis) farLabels() {
-	for _, edge := range d.edges {
-		if edge.Label == "" || len(edge.Path) < 2 {
+// labels measures all three labels against the same drawn paths.
+func (d *diagnosis) labels(l *Layout) {
+	type placed struct {
+		box  rect
+		text string
+	}
+	var labels []placed
+	for i, e := range d.graph.Edges {
+		if e.Invisible || len(e.Path) < 2 || !e.hasLabel() {
 			continue
 		}
-		path := d.drawn(edge)
-		label := edge.labelRect()
-		best := label.pathDistance(path)
-		if limit := float64(2 * edge.LabelRadius.Y); best > limit {
-			d.diag.FarLabels++
-			d.detail("label %q of %v is %.0f from its edge", edge.Label, edge, best)
-		}
-	}
-}
-
-// labelOverlaps counts the labels over a node, an edge or another label
-func (d *diagnosis) labelOverlaps() {
-	var labels []rect
-	var labelEdges []*ledge
-	for _, edge := range d.edges {
-		if edge.Label == "" {
-			continue
-		}
-		labelEdges = append(labelEdges, edge)
-		labels = append(labels, edge.labelRect())
-	}
-
-	for i, l := range labels {
-		var hits []string
-		for _, node := range d.nodes {
-			if l.overlaps(node.rect(), diagEps) {
-				hits = append(hits, "node "+node.String())
+		path := d.drawn(e)
+		for _, label := range l.Edges[i].Labels(e.def) {
+			if label.Text == "" {
+				continue
 			}
-		}
-		for _, s := range d.segments {
-			if l.grow(-diagEps).hitBy(s.a, s.b) {
-				hits = append(hits, "edge "+s.edge.String())
+			box := centeredRect(label.Center, label.Size.Scale(.5))
+			if dist := box.pathDistance(path); dist > float64(label.Size.Y) {
+				d.diag.FarLabels++
+				d.detail("label %q of %v is %.0f from its edge", label.Text, e, dist)
 			}
-		}
-		for k, o := range labels[:i] {
-			if l.overlaps(o, diagEps) {
-				hits = append(hits, "label "+labelEdges[k].Label)
+			var hits []string
+			for _, n := range d.nodes {
+				if box.overlaps(n.rect(), diagEps) {
+					hits = append(hits, "node "+n.String())
+				}
 			}
-		}
-		if len(hits) > 0 {
-			d.diag.LabelOverlaps++
-			d.detail("label %q of %v overlaps %s", labelEdges[i].Label, labelEdges[i], strings.Join(slices.Compact(hits), ", "))
+			for _, seg := range d.segments {
+				if box.grow(-diagEps).hitBy(seg.a, seg.b) {
+					hits = append(hits, "edge "+seg.edge.String())
+				}
+			}
+			for _, other := range labels {
+				if box.overlaps(other.box, diagEps) {
+					hits = append(hits, "label "+other.text)
+				}
+			}
+			if len(hits) > 0 {
+				d.diag.LabelOverlaps++
+				d.detail("label %q of %v overlaps %s", label.Text, e, strings.Join(slices.Compact(hits), ", "))
+			}
+			labels = append(labels, placed{box, label.Text})
 		}
 	}
 }

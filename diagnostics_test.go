@@ -1,0 +1,47 @@
+package layout
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestDiagnosticLabelsAndCrossings(t *testing.T) {
+	g := NewGraph()
+	e := g.Edge("a", "b")
+	e.HeadLabel = "head"
+	e.TailLabel = "tail"
+	f := g.Edge("c", "d")
+	e.From.Pos = &Vector{}
+	e.To.Pos = &Vector{100, 100}
+	f.From.Pos = &Vector{0, 100}
+	f.To.Pos = &Vector{100, 0}
+	l, err := Hierarchical(g, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Edges[0].HeadLabelCenter = l.Node(e.From).Center
+	l.Edges[0].TailLabelCenter = Vector{1000, 1000}
+	d := Diagnose(l)
+	if d.LabelOverlaps == 0 || d.FarLabels == 0 || d.EdgeCrossings != 1 || !strings.Contains(strings.Join(d.Details, " "), "cross at 90") {
+		t.Fatalf("%v %v", d, d.Details)
+	}
+}
+
+func TestThroughSupersedesNear(t *testing.T) {
+	g := NewGraph()
+	e := g.Edge("a", "b")
+	e.From.Pos = &Vector{X: -100}
+	e.To.Pos = &Vector{X: 100}
+	g.Node("c").Pos = &Vector{}
+	for _, p := range []Path{{{-84, 0}, {-18, 0}, {84, 0}}, {{84, 0}, {-18, 0}, {-84, 0}}} {
+		e.Pos = p
+		l, err := Hierarchical(g, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := Diagnose(l)
+		if d.EdgeThroughNode != 1 || d.EdgeNearNode != 0 {
+			t.Fatal(d, d.Details)
+		}
+	}
+}
