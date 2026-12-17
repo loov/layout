@@ -140,11 +140,12 @@ type lcluster struct {
 // rect returns the cluster's box
 func (cluster *lcluster) rect() rect { return rect{cluster.TopLeft, cluster.BottomRight} }
 
-// newWorkGraph copies a validated graph for layout. Nodes, edges and
-// clusters listed more than once get one copy each.
+// newWorkGraph copies a validated graph for layout. An edge listed
+// more than once gets a single working copy.
 func newWorkGraph(def *Graph) *lgraph {
 	g := &lgraph{Graph: *def, def: def}
 	g.Graph.NodeByID = nil
+	g.Graph.ResetEdgeIndex()
 	g.Graph.Nodes = nil
 	g.Graph.Edges = nil
 	g.Graph.Clusters = nil

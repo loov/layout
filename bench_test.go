@@ -112,3 +112,23 @@ func BenchmarkText(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkGraphEdge(b *testing.B) {
+	for _, n := range []int{2000, 16000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			ids := make([]string, n+1)
+			for i := range ids {
+				ids[i] = strconv.Itoa(i)
+			}
+			for b.Loop() {
+				g := layout.NewDigraph()
+				for _, id := range ids {
+					g.Node(id)
+				}
+				for i := range n {
+					g.Edge(ids[i], ids[i+1])
+				}
+			}
+		})
+	}
+}

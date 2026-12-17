@@ -32,3 +32,32 @@ func TestGraphEdgeLookup(t *testing.T) {
 		t.Fatal("expected first parallel edge")
 	}
 }
+
+func TestEdgeIndex(t *testing.T) {
+	g := layout.NewDigraph()
+	a, b := g.Node("a"), g.Node("b")
+	first := layout.NewEdge(a, b)
+	g.AddEdge(first)
+	if g.Edge("a", "b") != first {
+		t.Fatal("missing added edge")
+	}
+	other := *g
+	other.Edges = append([]*layout.Edge{}, g.Edges...)
+	other.Edge("b", "a")
+	other.Edge("a", "b")
+	second := layout.NewEdge(a, b)
+	back := layout.NewEdge(b, a)
+	g.Edges = append(g.Edges, second, back)
+	if g.Edge("b", "a") != back || g.Edge("a", "b") != first {
+		t.Fatal("lost order after append")
+	}
+	g.Edges = g.Edges[1:]
+	if g.Edge("a", "b") != second {
+		t.Fatal("lost order after removal")
+	}
+	second.To = a
+	g.ResetEdgeIndex()
+	if g.Edge("a", "a") != second || g.Edge("a", "b") == second {
+		t.Fatal("stale endpoints")
+	}
+}

@@ -53,6 +53,11 @@ type Graph struct {
 	NodeByID map[string]*Node
 	Nodes    []*Node
 	Edges    []*Edge
+
+	// Edge indexes appended edges on demand. A graph built with AddEdge
+	// alone never needs the index.
+	index *edgeIndex
+
 	// SameRank groups nodes that must be placed on the same rank
 	SameRank [][]*Node
 	// MinRank and MaxRank hold nodes pinned to the first and last rank
@@ -98,24 +103,49 @@ func (graph *Graph) Node(id string) *Node {
 }
 
 // Edge returns the first edge from one ID to another, creating it if needed.
-// It scans Edges when both nodes exist. For bulk construction with known
-// pairs, use AddEdge to skip the scan, setting Directed on each new edge.
+// Appending edges directly or with AddEdge keeps the lookup order.
+// After replacing, reordering or editing endpoints in place, call
+// ResetEdgeIndex before using Edge again.
 func (graph *Graph) Edge(from, to string) *Edge {
 	n := len(graph.Nodes)
 	source, target := graph.Node(from), graph.Node(to)
 	if n == len(graph.Nodes) {
-		for _, edge := range graph.Edges {
-			if edge.From == source && edge.To == target {
-				return edge
-			}
+		if edge := graph.findEdge(source, target); edge != nil {
+			return edge
 		}
-
 	}
 	edge := NewEdge(source, target)
 	edge.Directed = graph.Directed
 	graph.AddEdge(edge)
 	return edge
 }
+
+type edgeIndex struct {
+	owner *Graph
+	count int
+	first map[[2]*Node]*Edge
+}
+
+func (graph *Graph) findEdge(from, to *Node) *Edge {
+	// A shallow copy can append different edges to its slice.
+	idx := graph.index
+	if idx == nil || idx.owner != graph || idx.count > len(graph.Edges) {
+		idx = &edgeIndex{owner: graph, first: make(map[[2]*Node]*Edge, len(graph.Edges))}
+		graph.index = idx
+	}
+	for _, e := range graph.Edges[idx.count:] {
+		pair := [2]*Node{e.From, e.To}
+		if idx.first[pair] == nil {
+			idx.first[pair] = e
+		}
+		idx.count++
+	}
+	return idx.first[[2]*Node{from, to}]
+}
+
+// ResetEdgeIndex discards the lookup built by Edge. Call it when
+// editing existing entries of Edges or changing From or To directly.
+func (graph *Graph) ResetEdgeIndex() { graph.index = nil }
 
 // AddNode adds a new node to Nodes and NodeByID; a node without an ID
 // is only added to Nodes.
