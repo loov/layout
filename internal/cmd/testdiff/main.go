@@ -150,7 +150,8 @@ func collect(base, target string, all bool) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	root = strings.TrimSpace(root)
+	root = strings.TrimSuffix(root, "\n")
+	var files drawingReader
 
 	var args []string
 	switch {
@@ -163,29 +164,29 @@ func collect(base, target string, all bool) ([]Change, error) {
 	}
 
 	commit := target
-	listed, err := git(append(args, "--", "testdata")...)
+	listed, err := git(append(args, "-z", "--", "testdata")...)
 	if err != nil {
 		return nil, err
 	}
-	paths := strings.Fields(listed)
+	paths := pathsIn(listed)
 	if commit == "" {
-		untracked, err := git("ls-files", "--others", "--exclude-standard", "--", "testdata")
+		untracked, err := git("ls-files", "-z", "--others", "--exclude-standard", "--", "testdata")
 		if err != nil {
 			return nil, err
 		}
-		paths = append(paths, strings.Fields(untracked)...)
+		paths = append(paths, pathsIn(untracked)...)
 	}
 	if all {
 		var tracked string
 		if commit == "" {
-			tracked, err = git("ls-files", "--", "testdata")
+			tracked, err = git("ls-files", "-z", "--", "testdata")
 		} else {
-			tracked, err = git("ls-tree", "-r", "--name-only", commit, "--", "testdata")
+			tracked, err = git("ls-tree", "-z", "-r", "--name-only", commit, "--", "testdata")
 		}
 		if err != nil {
 			return nil, err
 		}
-		paths = append(paths, strings.Fields(tracked)...)
+		paths = append(paths, pathsIn(tracked)...)
 	}
 	slices.Sort(paths)
 	paths = slices.Compact(paths)
@@ -193,15 +194,14 @@ func collect(base, target string, all bool) ([]Change, error) {
 	// the diagnostics of the layouts, as TestDiagnostics records them
 	read := func(path string) string {
 		if commit != "" {
-			return show(commit, path)
+			return files.show(commit, path)
 		}
-		data, _ := os.ReadFile(filepath.Join(root, path))
-		return string(data)
+		return files.read(root, path)
 	}
 
 	oldStats := kindStats{
-		"svg": diagnostics(show(base, "testdata/diagnostics.txt")),
-		"txt": diagnostics(show(base, "testdata/diagnostics_text.txt")),
+		"svg": diagnostics(files.show(base, "testdata/diagnostics.txt")),
+		"txt": diagnostics(files.show(base, "testdata/diagnostics_text.txt")),
 	}
 	newStats := kindStats{
 		"svg": diagnostics(read("testdata/diagnostics.txt")),
@@ -210,11 +210,11 @@ func collect(base, target string, all bool) ([]Change, error) {
 
 	var changes []Change
 	for _, path := range paths {
-		if change, ok := compare(path, show(base, path), read(path), oldStats, newStats, all); ok {
+		if change, ok := compare(path, files.show(base, path), read(path), oldStats, newStats, all); ok {
 			changes = append(changes, change)
 		}
 	}
-	return changes, nil
+	return changes, files.err
 }
 
 // collectDirs returns the drawings that differ between the directories
@@ -238,32 +238,38 @@ func collectDirs(oldDir, newDir string, all bool) ([]Change, error) {
 	slices.Sort(paths)
 	paths = slices.Compact(paths)
 
-	read := func(dir, name string) string {
-		data, _ := os.ReadFile(filepath.Join(dir, name))
-		return string(data)
-	}
+	var files drawingReader
 	stats := func(dir string) kindStats {
-		find := func(name string) string {
-			if content := read(dir, name); content != "" {
-				return content
+		find := func(name string) map[string]map[string]float64 {
+			if content := files.read(dir, name); content != "" {
+				return diagnostics(content)
 			}
-			return read(filepath.Dir(filepath.Clean(dir)), name)
+			dir = filepath.Clean(dir)
+			all := diagnostics(files.read(filepath.Dir(dir), name))
+			prefix := filepath.Base(dir) + "/"
+			local := map[string]map[string]float64{}
+			for k, v := range all {
+				if short, ok := strings.CutPrefix(k, prefix); ok {
+					local[short] = v
+				}
+			}
+			if len(local) > 0 {
+				return local
+			}
+			return all
 		}
-		return kindStats{
-			"svg": diagnostics(find("diagnostics.txt")),
-			"txt": diagnostics(find("diagnostics_text.txt")),
-		}
+		return kindStats{"svg": find("diagnostics.txt"), "txt": find("diagnostics_text.txt")}
 	}
 
 	oldStats, newStats := stats(oldDir), stats(newDir)
 
 	var changes []Change
 	for _, path := range paths {
-		if change, ok := compare(path, read(oldDir, path), read(newDir, path), oldStats, newStats, all); ok {
+		if change, ok := compare(path, files.read(oldDir, path), files.read(newDir, path), oldStats, newStats, all); ok {
 			changes = append(changes, change)
 		}
 	}
-	return changes, nil
+	return changes, files.err
 }
 
 // kindStats holds diagnostics by the kind of drawing, svg or txt, then by
@@ -384,15 +390,36 @@ func diagnostics(content string) map[string]map[string]float64 {
 	return stats
 }
 
+func pathsIn(list string) []string {
+	if list == "" {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(list, "\x00"), "\x00")
+}
+
+// Added and deleted drawings have only one side. Remember other failures
+// so the caller can discard the comparison instead of showing a deletion.
+type drawingReader struct{ err error }
+
+func (f *drawingReader) read(dir, path string) string {
+	data, err := os.ReadFile(filepath.Join(dir, path))
+	if err != nil && !errors.Is(err, os.ErrNotExist) && f.err == nil {
+		f.err = err
+	}
+	return string(data)
+}
+
 // show returns the contents of path at rev, or nothing when it is not there
 // or rev is empty
-func show(rev, path string) string {
+func (f *drawingReader) show(rev, path string) string {
 	if rev == "" {
 		return ""
 	}
 	out, err := git("show", rev+":"+path)
-	if err != nil {
-		return ""
+	if err != nil && f.err == nil {
+		if entry, check := git("ls-tree", rev, "--", ":(literal)"+path); check != nil || entry != "" {
+			f.err = err
+		}
 	}
 	return out
 }
