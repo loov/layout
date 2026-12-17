@@ -119,6 +119,9 @@ func (c *canvas) endsOnSides(edges []*layout.Edge, paths [][]point) map[boxSide]
 			path = []point{path[0], mid, mid, path[last]}
 			paths[k] = path
 		}
+		if edge := edges[k]; edge.From == edge.To && edge.FromPort != layout.CompassAuto && edge.FromPort == edge.ToPort {
+			continue
+		}
 		last := len(path) - 1
 		for _, e := range []struct {
 			i, j, k int
@@ -349,12 +352,17 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// hasField reports whether node is a record with a field named field,
+// hasField reports whether node has a port or record field named field,
 // see layout.Edge.FromField
 func (c *canvas) hasField(node *layout.Node, field string) bool {
-	box := c.l.Node(node)
-	if field == "" || box.Shape != layout.Record {
+	if field == "" {
 		return false
 	}
-	return draw.ParseRecord(box.Label, c.sideways()).Field(field) != nil
+	box := c.l.Node(node)
+	for _, p := range box.Ports {
+		if p.Name == field {
+			return true
+		}
+	}
+	return box.Shape == layout.Record && draw.ParseRecord(box.Label, c.sideways()).Field(field) != nil
 }

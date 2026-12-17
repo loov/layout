@@ -582,3 +582,47 @@ func TestCrop(t *testing.T) {
 		t.Errorf("got %q, want %q", lines, want)
 	}
 }
+
+func TestPortLoopMarkers(t *testing.T) {
+	for _, tc := range []struct {
+		side layout.Compass
+		same bool
+		want string
+	}{
+		{layout.North, true, "▼"},
+		{layout.East, true, "◀"},
+		{layout.South, false, "▲"},
+		{layout.East, false, "◀"},
+	} {
+		g := layout.NewDigraph()
+		e := g.Edge("a", "a")
+		n := e.From
+		n.Shape, n.MinSize, n.FixedSize = layout.Box, layout.Vector{X: 154, Y: 160}, true
+		n.Ports = []layout.Port{{Name: "p", Side: tc.side, Offset: 16}, {Name: "q", Side: tc.side, Offset: 48}}
+		e.FromField, e.ToField = "p", "q"
+		if tc.same {
+			e.ToField = "p"
+		}
+		l, err := layout.Hierarchical(g, layout.Options{ForText: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.side == layout.South {
+			p := l.Edges[0].Path
+			l.Edges[0].Path = append(p, p[len(p)-1])
+		}
+		var buf bytes.Buffer
+		if err := Write(&buf, l); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(buf.String(), tc.want) {
+			t.Errorf("missing %s in\n%s", tc.want, buf.String())
+		}
+		if tc.side == layout.East && !tc.same {
+			lines := strings.Split(buf.String(), "\n")
+			if !strings.Contains(lines[1], "├") || !strings.Contains(lines[3], "◀") {
+				t.Errorf("loop missed its pins\n%s", buf.String())
+			}
+		}
+	}
+}

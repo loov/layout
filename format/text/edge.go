@@ -84,7 +84,9 @@ func (c *canvas) edgeCells(edge *layout.Edge, path layout.Path) []point {
 	cells[last] = c.border(cells[last], cells[last-1], edge.To)
 	c.atDot(cells, 0, 1, 2, edge.From)
 	c.atDot(cells, last, last-1, last-2, edge.To)
-	if edge.From == edge.To && c.loops[edge.From] == 1 {
+	if edge.From == edge.To && c.loops[edge.From] == 1 &&
+		edge.FromPort == layout.CompassAuto && edge.ToPort == layout.CompassAuto &&
+		!c.hasField(edge.From, edge.FromField) && !c.hasField(edge.To, edge.ToField) {
 		c.centerLoop(cells, path, edge.From)
 	}
 	return c.across(cells, edge.From, edge.To)
@@ -240,18 +242,31 @@ func (c *canvas) drawEdge(edge *layout.Edge, path layout.Path, cells []point) {
 	}
 	pathSteps(cells, c.drawStep)
 	head := edge.HeadMarker()
+	// A bend and its port can round into one cell. The next distinct
+	// cell gives the direction of the visible leg.
+	before, after := last-1, 1
+	for before > 0 && cells[before] == cells[last] {
+		before--
+	}
+	for after < last && cells[after] == cells[0] {
+		after++
+	}
 
 	// merged edges share their ends, which get one marker; an end at a
 	// field stays across from it, see pinned
+	headAtStart := false
 	if !merged || !c.ended[cells[last]] {
-		at, ok := c.marker(head, arrival(cells[last-1], cells[last], false, path[len(path)-2], path[len(path)-1]), cells[last])
+		at, ok := c.marker(head, arrival(cells[before], cells[last], false, path[len(path)-2], path[len(path)-1]), cells[last])
 		if !ok {
 			c.join(cells[last], edge.To)
 		}
+		headAtStart = ok && at == cells[0]
 		c.pin(at, edge.To, edge.ToField)
 	}
-	if !merged || !c.ended[cells[0]] {
-		at, ok := c.marker(edge.ArrowTail, arrival(cells[1], cells[0], true, path[1], path[0]), cells[0])
+	// A loop may start and end at one pin. Do not cover its arrow
+	// with the junction at its tail.
+	if !headAtStart && (!merged || !c.ended[cells[0]]) {
+		at, ok := c.marker(edge.ArrowTail, arrival(cells[after], cells[0], true, path[1], path[0]), cells[0])
 		if !ok {
 			c.join(cells[0], edge.From)
 		}
