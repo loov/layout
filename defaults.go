@@ -31,6 +31,11 @@ func (graph *lgraph) assignDefaults() {
 		if node.Shape == "" {
 			node.Shape = graph.Shape
 		}
+		switch node.Shape {
+		case Auto, None, Box, Square, Circle, Ellipse, Record, PointShape, Diamond, Octagon:
+		default:
+			node.Shape = Box
+		}
 		tableRecord(graph, node)
 
 		if node.FontSize <= 0 {

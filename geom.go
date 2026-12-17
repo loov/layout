@@ -7,7 +7,7 @@ import (
 	"github.com/loov/layout/internal/draw"
 )
 
-// Shape is the outline drawn for a node.
+// Shape is the outline drawn for a node. Layout uses Box for unknown shapes.
 type Shape string
 
 // Node shapes. Auto uses the graph default, which is a box with

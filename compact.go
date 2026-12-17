@@ -758,7 +758,7 @@ func (p *compactPass) split(o rigid, row int, below bool) (jogSplit, bool) {
 func (p *compactPass) border(node *Node, toward, at int) int {
 	box := p.objs[p.l.nodeIndex[node]]
 	switch {
-	case p.l.Nodes[p.l.nodeIndex[node]].Shape == PointShape:
+	case p.grid.text && p.l.Nodes[p.l.nodeIndex[node]].Shape == PointShape:
 		// a point is one cell, see addNodes, but the ends of its edges
 		// stay where the layout put them, on the border of its box
 		return at
@@ -809,7 +809,7 @@ func (p *compactPass) addNodes(tie bool) {
 			lo: p.col(box.Left() + inset), hi: p.col(box.Right() - inset),
 			c0: p.row(box.Top() + inset), c1: p.row(box.Bottom() - inset),
 		}
-		if box.Shape == PointShape {
+		if p.grid.text && box.Shape == PointShape {
 			// text draws a point in one cell, however much room the layout
 			// keeps around it
 			o.lo, o.c0 = p.col(box.Center.X), p.row(box.Center.Y)
@@ -1579,7 +1579,7 @@ func (p *compactPass) apply(d []int) bool {
 		box := &l.Nodes[i]
 		at := box.Center.X + shift(i)
 		switch {
-		case box.Shape == PointShape && !boxAt[[2]Length{Length(p.varOf[i]), box.Center.X}]:
+		case p.grid.text && box.Shape == PointShape && !boxAt[[2]Length{Length(p.varOf[i]), box.Center.X}]:
 			box.Center.X = Length(p.objs[i].lo+d[p.varOf[i]]) * cell.X
 		case p.grid.text && box.Shape == None:
 			// the sides of the blank frame on cells, so that two frames

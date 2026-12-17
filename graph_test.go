@@ -62,3 +62,31 @@ func TestRepeatedDefinition(t *testing.T) {
 		}
 	}
 }
+
+func TestShapeGeometry(t *testing.T) {
+	g := NewGraph()
+	g.Splines = SplinesOrtho
+	g.Shape = PointShape
+	a, b := g.Node("a"), g.Node("b")
+	a.MinSize = Vector{50, 50}
+	b.MinSize = a.MinSize
+	l, err := Hierarchical(g, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if Diagnose(l).NodeOverlaps != 0 {
+		t.Fatal(l.Nodes)
+	}
+	g.Shape = None
+	b.Shape = "unknown"
+	a.Pos = &Vector{}
+	b.Pos = &Vector{100, 100}
+	g.Edge("a", "b")
+	l, err = Hierarchical(g, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Node(b).Shape != Box || Diagnose(l).Shafts != 0 {
+		t.Fatal(l.Nodes, l.Edges)
+	}
+}

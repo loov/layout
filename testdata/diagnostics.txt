@@ -52,14 +52,14 @@ graphviz/dfa nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=
 graphviz/fields_ortho nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=0 bends=0 corners=2 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=236 area=91356 unbalance=18 score=2
 graphviz/fig6 nodes=0 through=0 near=0 crossings=50 shallow=1 overlaps=0 parallel=0 ends=0 shafts=0 jagged=1 bends=2 corners=31 wavy=1 back=0 detours=1 labels=0 far=0 split=0 length=13817 area=845539 unbalance=1196 score=552
 graphviz/fsm nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=2 shafts=0 jagged=0 bends=0 corners=11 wavy=0 back=1 detours=0 labels=0 far=0 split=0 length=2425 area=215307 unbalance=274 score=36
-graphviz/git nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=2 jagged=0 bends=0 corners=10 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=1196 area=196101 unbalance=185 score=30
+graphviz/git nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=0 bends=0 corners=10 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=1178 area=196101 unbalance=185 score=10
 graphviz/go-package nodes=0 through=0 near=1 crossings=38 shallow=1 overlaps=0 parallel=3 ends=0 shafts=0 jagged=1 bends=1 corners=30 wavy=0 back=0 detours=1 labels=0 far=0 split=0 length=9524 area=480083 unbalance=2190 score=435
 graphviz/grammar nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=0 bends=0 corners=1 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=2689 area=450726 unbalance=0 score=1
 graphviz/hashtable nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=0 bends=0 corners=0 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=254 area=54096 unbalance=0 score=0
 graphviz/hello nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=0 bends=0 corners=0 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=32 area=4744 unbalance=0 score=0
 graphviz/honda-tokoro nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=2 ends=0 shafts=0 jagged=1 bends=0 corners=8 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=3236 area=202690 unbalance=325 score=17
 graphviz/japanese nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=0 bends=0 corners=1 wavy=0 back=1 detours=0 labels=0 far=0 split=0 length=901 area=123231 unbalance=169 score=6
-graphviz/jcctree nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=24 jagged=0 bends=0 corners=0 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=1464 area=228154 unbalance=37 score=240
+graphviz/jcctree nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=0 bends=0 corners=0 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=1396 area=228154 unbalance=37 score=0
 graphviz/jsort nodes=0 through=0 near=5 crossings=50 shallow=2 overlaps=3 parallel=11 ends=16 shafts=0 jagged=3 bends=1 corners=43 wavy=0 back=0 detours=1 labels=0 far=0 split=0 length=21234 area=1575015 unbalance=3570 score=831
 graphviz/kennedyanc nodes=0 through=0 near=1 crossings=7 shallow=0 overlaps=0 parallel=1 ends=0 shafts=0 jagged=0 bends=0 corners=8 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=4866 area=619847 unbalance=2923 score=83
 graphviz/ldbxtried nodes=0 through=0 near=0 crossings=102 shallow=15 overlaps=0 parallel=9 ends=15 shafts=0 jagged=1 bends=0 corners=54 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=22793 area=1024387 unbalance=3348 score=1322
@@ -90,7 +90,7 @@ graphviz/siblings nodes=0 through=0 near=3 crossings=438 shallow=26 overlaps=0 p
 graphviz/states nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=0 bends=0 corners=4 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=912 area=55125 unbalance=20 score=4
 graphviz/structs nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=0 bends=0 corners=0 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=151 area=34838 unbalance=14 score=0
 graphviz/switch nodes=0 through=0 near=0 crossings=20 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=0 bends=0 corners=0 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=4264 area=242958 unbalance=1656 score=200
-graphviz/table nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=2 jagged=0 bends=0 corners=0 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=94 area=49232 unbalance=0 score=20
+graphviz/table nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=0 bends=0 corners=0 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=93 area=49232 unbalance=0 score=0
 graphviz/train11 nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=6 shafts=0 jagged=0 bends=1 corners=9 wavy=1 back=2 detours=0 labels=0 far=0 split=0 length=2456 area=163787 unbalance=58 score=84
 graphviz/trapeziumlr nodes=0 through=0 near=5 crossings=0 shallow=0 overlaps=2 parallel=19 ends=94 shafts=0 jagged=0 bends=0 corners=29 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=20762 area=445177 unbalance=64 score=1062
 graphviz/tree nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=0 bends=0 corners=0 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=439 area=61602 unbalance=126 score=0
@@ -100,4 +100,4 @@ graphviz/unix nodes=0 through=0 near=0 crossings=2 shallow=0 overlaps=0 parallel
 graphviz/unix2 nodes=0 through=0 near=0 crossings=2 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=0 bends=1 corners=15 wavy=1 back=0 detours=0 labels=0 far=0 split=0 length=6546 area=974542 unbalance=969 score=40
 graphviz/viewfile nodes=0 through=0 near=0 crossings=0 shallow=0 overlaps=0 parallel=0 ends=0 shafts=0 jagged=1 bends=0 corners=11 wavy=0 back=0 detours=0 labels=0 far=0 split=0 length=4477 area=396234 unbalance=826 score=16
 graphviz/world nodes=0 through=0 near=1 crossings=50 shallow=2 overlaps=0 parallel=0 ends=0 shafts=0 jagged=1 bends=4 corners=46 wavy=1 back=0 detours=0 labels=0 far=0 split=0 length=13815 area=770729 unbalance=1434 score=575
-total        score=20447
+total        score=20167
