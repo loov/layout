@@ -33,7 +33,8 @@ type Edge struct {
 	// Layout.Junctions. Edges to the same port draw once. Ports that edges
 	// of nets join are one wire whatever their Net. A named field or
 	// port is one terminal from any side. Without a name, each compass
-	// point is a separate terminal. In particular, an edge between ports
+	// point is a separate terminal. An explicit pinned path keeps its
+	// terminal names even without geometry for them. An edge between ports
 	// that the edges before it already join, a repeated one too, is left
 	// out of layout with no Path, as its wire would run twice. Edges along a rank and labels
 	// stay apart.

@@ -238,6 +238,11 @@ func terminal(node *Node, field string, side Compass) port {
 	return port{node, field, side}
 }
 func (g *Graph) terminals(e *Edge) (port, port) {
+	// An explicit path supplies the attachment geometry. Its logical
+	// pin need not also have a record field or a physical Port.
+	if len(e.Pos) >= 2 && pinned(g) {
+		return terminal(e.From, e.FromField, e.FromPort), terminal(e.To, e.ToField, e.ToPort)
+	}
 	return terminal(e.From, g.fieldName(e.From, e.FromField), e.FromPort), terminal(e.To, g.fieldName(e.To, e.ToField), e.ToPort)
 }
 
