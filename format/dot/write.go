@@ -75,8 +75,25 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 		if node.Label != "" || node.NoLabel {
 			attrs = append(attrs, "label="+labelID(node.Label))
 		}
-		if box.Shape != layout.Auto {
-			attrs = append(attrs, "shape="+quote(string(box.Shape)))
+		shape := box.Shape
+		if shape == layout.Record && draw.IsHTMLLabel(node.Label) {
+			// A table uses record geometry internally. Writing shape=record
+			// would make the reader flatten its markup, losing its ports.
+			shape = node.Shape
+		}
+		if shape != layout.Auto {
+			attrs = append(attrs, "shape="+quote(string(shape)))
+		}
+		if len(node.Ports) > 0 {
+			var ports []string
+			for _, p := range node.Ports {
+				s := p.Name + ":" + string(p.Side) + ":" + strconv.FormatFloat(float64(p.Offset), 'g', -1, 64)
+				if p.Stub != 0 {
+					s += ":stub=" + strconv.FormatFloat(float64(p.Stub), 'g', -1, 64)
+				}
+				ports = append(ports, s)
+			}
+			attrs = append(attrs, "ports="+quote(strings.Join(ports, ", ")))
 		}
 		if node.Peripheries > 1 {
 			attrs = append(attrs, fmt.Sprintf("peripheries=%d", node.Peripheries))
@@ -156,11 +173,11 @@ func writeGraph(w io.Writer, l *layout.Layout) error {
 		if edge.Weight != 1 {
 			attrs = append(attrs, "weight="+strconv.FormatFloat(edge.Weight, 'g', -1, 64))
 		}
-		if edge.FromPort != layout.CompassAuto {
-			attrs = append(attrs, "tailport="+quote(string(edge.FromPort)))
+		if port := portName(edge.FromField, edge.FromPort); port != "" {
+			attrs = append(attrs, "tailport="+quote(port))
 		}
-		if edge.ToPort != layout.CompassAuto {
-			attrs = append(attrs, "headport="+quote(string(edge.ToPort)))
+		if port := portName(edge.ToField, edge.ToPort); port != "" {
+			attrs = append(attrs, "headport="+quote(port))
 		}
 		attrs = append(attrs, lineAttrs(edge.LineColor, edge.FontColor, edge.LineWidth, edge.LineStyle, false, edge.Invisible)...)
 		if len(attrs) == 0 {
@@ -248,6 +265,17 @@ func colorID(color layout.Color) string {
 		return fmt.Sprintf(`"#%02x%02x%02x"`, r, g, b)
 	}
 	return fmt.Sprintf(`"#%02x%02x%02x%02x"`, r, g, b, a)
+}
+
+// portName formats a field, compass direction or both for parsePort.
+func portName(field string, side layout.Compass) string {
+	if field == "" {
+		return string(side)
+	}
+	if side == layout.CompassAuto {
+		return field
+	}
+	return field + ":" + string(side)
 }
 
 // labelID returns a label as a dot HTML string when it is HTML-like with

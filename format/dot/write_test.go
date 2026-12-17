@@ -328,3 +328,24 @@ func layoutOf(t *testing.T, g *layout.Graph) *layout.Layout {
 	}
 	return l
 }
+
+func TestWriteNamedPorts(t *testing.T) {
+	g := layout.NewDigraph()
+	e := g.Edge("a", "b")
+	e.From.Shape, e.From.Label = layout.Record, "<OutPin> output|other"
+	e.FromField, e.FromPort = "OutPin", layout.South
+	e.To.Ports = []layout.Port{{Name: "InPin", Side: layout.North, Offset: 10, Stub: 5}}
+	e.ToField = "InPin"
+	var out bytes.Buffer
+	if err := Write(&out, layoutOf(t, g)); err != nil {
+		t.Fatal(err)
+	}
+	graphs, err := Parse(&out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := graphs[0].Edges[0]
+	if got.FromField != e.FromField || got.FromPort != e.FromPort || got.ToField != e.ToField || !slices.Equal(got.To.Ports, e.To.Ports) {
+		t.Errorf("got %q:%q to %q, ports %v", got.FromField, got.FromPort, got.ToField, got.To.Ports)
+	}
+}
