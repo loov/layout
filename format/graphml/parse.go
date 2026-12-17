@@ -139,6 +139,9 @@ func setEdge(edge *layout.Edge, name, value string) {
 
 func convertGraph(graph *layout.Graph, src *Graph, keys *dataKeys, directed bool) error {
 	// a nested graph without edgedefault inherits the enclosing default
+	if len(src.Hyperedge) > 0 {
+		return fmt.Errorf("graph %q: hyperedges are unsupported", src.ID)
+	}
 	switch src.EdgeDefault {
 	case Directed, Undirected:
 		directed = src.EdgeDefault == Directed
@@ -153,12 +156,43 @@ func convertGraph(graph *layout.Graph, src *Graph, keys *dataKeys, directed bool
 		for _, attr := range srcnode.Attrs {
 			name := keys.names[attr.Key]
 			switch name {
+			case "layout.width", "layout.height":
+				v, err := strconv.ParseFloat(attrText(attr), 64)
+				if err != nil {
+					return err
+				}
+				if name == "layout.width" {
+					node.MinSize.X = layout.Length(v)
+				} else {
+					node.MinSize.Y = layout.Length(v)
+				}
+			case "layout.fixed", "layout.invisible":
+				v, err := strconv.ParseBool(attrText(attr))
+				if err != nil {
+					return err
+				}
+				if name == "layout.fixed" {
+					node.FixedSize = v
+				} else {
+					node.Invisible = v
+				}
+			case "layout.turns":
+				v, err := strconv.ParseUint(attrText(attr), 10, 8)
+				if err != nil {
+					return err
+				}
+				node.Turns = layout.Turns(v)
 			case "label", "shape", "tooltip":
 				setNode(node, name, attrText(attr))
 			}
 		}
 
+		seen := map[string]bool{}
 		for _, port := range srcnode.Port {
+			if port.Name == "" || seen[port.Name] {
+				return fmt.Errorf("node %q: empty or repeated port %q", node.ID, port.Name)
+			}
+			seen[port.Name] = true
 			p := layout.Port{Name: port.Name}
 			for _, attr := range port.Attrs {
 				switch name := keys.names[attr.Key]; name {
@@ -176,9 +210,13 @@ func convertGraph(graph *layout.Graph, src *Graph, keys *dataKeys, directed bool
 					}
 				}
 			}
-			// Record fields carry their own geometry.
-			if node.Shape != layout.Record || p.Side != layout.CompassAuto {
+			switch p.Side {
+			case layout.CompassAuto:
+			// Logical ports carry a name on the edge but no physical point.
+			case layout.North, layout.South, layout.West, layout.East:
 				node.Ports = append(node.Ports, p)
+			default:
+				return fmt.Errorf("port %q: invalid side %q", p.Name, p.Side)
 			}
 		}
 
@@ -207,6 +245,14 @@ func convertGraph(graph *layout.Graph, src *Graph, keys *dataKeys, directed bool
 		for _, attr := range srcedge.Attrs {
 			name := keys.names[attr.Key]
 			switch name {
+			case "layout.net":
+				edge.Net = attrText(attr)
+			case "layout.invisible":
+				v, err := strconv.ParseBool(attrText(attr))
+				if err != nil {
+					return err
+				}
+				edge.Invisible = v
 			case "label", "tooltip":
 				setEdge(edge, name, attrText(attr))
 			}

@@ -124,3 +124,36 @@ func TestPorts(t *testing.T) {
 		t.Fatalf("ports lost on %v", got)
 	}
 }
+
+func TestPortGeometry(t *testing.T) {
+	g := layout.NewGraph()
+	e := g.Edge("a", "b")
+	e.Net = "x"
+	e.FromField = "p"
+	e.ToField = "q"
+	e.From.MinSize = layout.Vector{X: 120, Y: 120}
+	e.From.FixedSize = true
+	e.From.Ports = []layout.Port{{Name: "p", Side: layout.East, Offset: 82}}
+	e.To.Label = `<<TABLE BORDER="1"><TR><TD PORT="q">A</TD></TR></TABLE>>`
+	file := Build(g)
+	if len(file.Graphs[0].Node[1].Port) != 1 {
+		t.Fatal("missing HTML port")
+	}
+	var b bytes.Buffer
+	if err := Write(&b, g); err != nil {
+		t.Fatal(err)
+	}
+	gs, err := Parse(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := gs[0].Edges[0]
+	if got.Net != "x" || got.From.MinSize != e.From.MinSize || !got.From.FixedSize || len(got.To.Ports) != 0 || got.From.Ports[0].Offset != 82 {
+		t.Fatal(got)
+	}
+	for _, body := range []string{`<hyperedge/>`, `<node id="a"><port name="a"/><port name="a"/></node>`} {
+		if _, err := ParseString("<graphml><graph>" + body + "</graph></graphml>"); err == nil {
+			t.Fatal(body)
+		}
+	}
+}
