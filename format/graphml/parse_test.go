@@ -41,3 +41,26 @@ func edgeDefault(value string) string {
 	}
 	return ` edgedefault="` + value + `"`
 }
+
+func TestInvalidDocument(t *testing.T) {
+	for _, input := range []string{
+		"<graphml/>trailing", "<graphml/><ERROR>", "<graphml/><graphml/>",
+		`<graphml><graph edgedefault="bogus"/></graphml>`,
+		`<graphml><graph><node id="a"/><node id="a"/></graph></graphml>`,
+		`<graphml><graph><node id="a"/><edge source="a" target="b"/></graph></graphml>`,
+	} {
+		if _, err := ParseString(input); err == nil {
+			t.Errorf("accepted %s", input)
+		}
+	}
+}
+
+func TestNestedForwardReference(t *testing.T) {
+	gs, err := ParseString(`<graphml><graph><node id="a"><graph><edge source="a" target="b"/></graph></node><node id="b"/></graph></graphml> <!--end-->`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gs[0].Edges[0].To != gs[0].Nodes[1] {
+		t.Error("wrong target")
+	}
+}

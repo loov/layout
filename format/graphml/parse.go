@@ -15,8 +15,28 @@ import (
 // nested inside nodes are flattened into their parent.
 func Parse(r io.Reader) ([]*layout.Graph, error) {
 	var file File
-	if err := xml.NewDecoder(r).Decode(&file); err != nil {
+	dec := xml.NewDecoder(r)
+	if err := dec.Decode(&file); err != nil {
 		return nil, err
+	}
+
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch v := tok.(type) {
+		case xml.Comment, xml.ProcInst:
+			continue
+		case xml.CharData:
+			if strings.Trim(string(v), " \t\n\r") == "" {
+				continue
+			}
+		}
+		return nil, fmt.Errorf("unexpected content after </graphml>")
 	}
 
 	// data keys may use ids different from their attribute names
@@ -34,6 +54,9 @@ func Parse(r io.Reader) ([]*layout.Graph, error) {
 		graph := layout.NewGraph()
 		graph.ID = src.ID
 		graph.Directed = src.EdgeDefault == Directed
+		if err := declareNodes(graph, src); err != nil {
+			return nil, err
+		}
 		if err := convertGraph(graph, src, keyName, graph.Directed); err != nil {
 			return nil, err
 		}
@@ -59,15 +82,35 @@ func ParseString(s string) ([]*layout.Graph, error) {
 	return Parse(strings.NewReader(s))
 }
 
-func convertGraph(graph *layout.Graph, src *Graph, keyName map[string]string, directed bool) error {
-	// a nested graph without edgedefault inherits the enclosing default
-	if src.EdgeDefault != "" {
-		directed = src.EdgeDefault == Directed
-	}
-	for i, srcnode := range src.Node {
-		if srcnode.ID == "" {
+// Nested graphs share node IDs. Collect them before resolving any edge,
+// since a nested graph may refer to a node declared later in its parent.
+func declareNodes(graph *layout.Graph, src *Graph) error {
+	for i, n := range src.Node {
+		if n.ID == "" {
 			return fmt.Errorf("graph %q: node %d has no id", src.ID, i)
 		}
+		if !graph.AddNode(layout.NewNode(n.ID)) {
+			return fmt.Errorf("graph %q: duplicate node %q", src.ID, n.ID)
+		}
+		for _, sub := range n.Graph {
+			if err := declareNodes(graph, sub); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func convertGraph(graph *layout.Graph, src *Graph, keyName map[string]string, directed bool) error {
+	// a nested graph without edgedefault inherits the enclosing default
+	switch src.EdgeDefault {
+	case Directed, Undirected:
+		directed = src.EdgeDefault == Directed
+	case "":
+	default:
+		return fmt.Errorf("graph %q: invalid edgedefault %q", src.ID, src.EdgeDefault)
+	}
+	for _, srcnode := range src.Node {
 		node := graph.Node(srcnode.ID)
 		for _, attr := range srcnode.Attrs {
 			value := attrText(attr)
@@ -92,7 +135,11 @@ func convertGraph(graph *layout.Graph, src *Graph, keyName map[string]string, di
 		if srcedge.Source == "" || srcedge.Target == "" {
 			return fmt.Errorf("graph %q: edge %d has an empty endpoint", src.ID, i)
 		}
-		edge := layout.NewEdge(graph.Node(srcedge.Source), graph.Node(srcedge.Target))
+		from, to := graph.NodeByID[srcedge.Source], graph.NodeByID[srcedge.Target]
+		if from == nil || to == nil {
+			return fmt.Errorf("graph %q: edge %d from %q to %q has an undeclared endpoint", src.ID, i, srcedge.Source, srcedge.Target)
+		}
+		edge := layout.NewEdge(from, to)
 		edge.Directed = directed
 		if srcedge.Directed != nil {
 			edge.Directed = *srcedge.Directed
