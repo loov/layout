@@ -1196,23 +1196,24 @@ func insertJogs(graph *lgraph, channels [][]*jog) {
 // item above another, is least, keeping an item above another where
 // fixed says it must go, until no move lowers the cost. O(n²) a round
 func siftOrder[J any](order []J, cost func(above, below J) int, fixed func(above, below J) bool) []J {
+	// Only differences matter, so the first position always costs zero.
+	at := make([]int, len(order))
 	for range len(order) {
 		moved := false
 		for i := 0; i < len(order); i++ {
 			j := order[i]
-			rest := slices.Delete(slices.Clone(order), i, i+1)
-			// total cost with j at p, and whether p keeps the fixed pairs
-			at := make([]int, len(rest)+1)
-			for _, o := range rest {
-				at[0] += cost(j, o)
-			}
-			lo, hi := 0, len(rest)
-			for p, o := range rest {
+			lo, hi := 0, len(order)-1
+			for p := range len(order) - 1 {
+				k := p
+				if k >= i {
+					k++
+				}
+				o := order[k]
 				at[p+1] = at[p] - cost(j, o) + cost(o, j)
 				if fixed(o, j) {
 					lo = p + 1
 				}
-				if fixed(j, o) && hi == len(rest) {
+				if fixed(j, o) && hi == len(order)-1 {
 					hi = p
 				}
 			}
@@ -1226,7 +1227,7 @@ func siftOrder[J any](order []J, cost func(above, below J) int, fixed func(above
 				}
 			}
 			if best != i {
-				order = slices.Insert(rest, best, j)
+				order = slices.Insert(slices.Delete(order, i, i+1), best, j)
 				moved = true
 			}
 		}
