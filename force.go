@@ -219,7 +219,8 @@ func pushApart(graph *lgraph, pos [][2]float64) {
 	n := len(pos)
 	reach := make([]float64, n)
 	for i, node := range graph.Nodes {
-		reach[i] = float64(max(node.Radius.X, node.Radius.Y) + graph.NodePadding/2)
+		// The bounding circle must include the corners of the box.
+		reach[i] = hypot(float64(node.Radius.X), float64(node.Radius.Y)) + float64(graph.NodePadding)/2
 	}
 	for range 100 {
 		moved := false

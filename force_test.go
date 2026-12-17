@@ -167,3 +167,18 @@ func TestForceParallelEdges(t *testing.T) {
 		}
 	}
 }
+
+func TestForceBoxCorners(t *testing.T) {
+	g := layout.NewGraph()
+	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+		n := g.Node(id)
+		n.Shape, n.FixedSize, n.MinSize = layout.Box, true, layout.Vector{100, 100}
+	}
+	l, err := layout.Force(g, layout.ForceOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := layout.Diagnose(l); d.NodeOverlaps != 0 {
+		t.Fatal(d.Details)
+	}
+}
